@@ -9,6 +9,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
+import { registerCryptoRuntime } from './lib/crypto_pure.js'
+import { DEMOS, PLATFORMS, buildArchiveKpis, getArchiveMonth } from './lib/archive_kpis.js'
+
+registerCryptoRuntime({ randomBytes, randomUUID })
 import {
   imaCall,
   ImaServiceError,
@@ -369,22 +373,6 @@ const MAX_ARCHIVE_TOKENS = 64
 const ARCHIVE_TTL_MS = 30 * 60 * 1000
 const FORMATS = new Set(['all', 'data', 'html', 'md', 'csv'])
 const EXPORT_FORMATS = new Set(['html', 'md', 'csv'])
-const DEMOS = new Set([
-  'all', 'v7', 'v8', 'v9', 'full', 'wallets',
-  'amazon', 'tiktok', 'temu', 'aliexpress', 'shopee', 'shopify', 'paypal', 'stripe',
-  'worldfirst', 'payoneer', 'airwallex',
-])
-const PLATFORMS = new Set([
-  'amazon', 'tiktok', 'temu', 'aliexpress', 'shopee', 'shopify', 'paypal', 'stripe',
-  'shein', 'walmart', 'lazada',
-  'worldfirst', 'payoneer', 'airwallex', 'lianlian', 'pingpong', 'sunrate',
-  'bank_receipt', 'bank', 'cmb', 'boc', 'icbc', 'ccb', 'abc', 'bocom',
-])
-const EU_ARCHIVE_SITES = new Set([
-  'EU', 'EUROPE', 'DE', 'FR', 'IT', 'ES', 'NL', 'BE', 'PL', 'SE', 'IE', 'AT', 'PT',
-  'FI', 'DK', 'CZ', 'RO', 'HU', 'GR', 'SK', 'BG', 'HR', 'LT', 'SI', 'LV', 'EE', 'CY', 'LU', 'MT',
-])
-const US_ARCHIVE_SITES = new Set(['US', 'USA', 'NA'])
 const IMA_QUICK_DISCLAIMER = '仅展示 IMA 知识库命中标题与 ≤160 字只读摘要片段（严禁透传原文或公式）；完整条款请在 DSH 对话中追问或在 IMA 客户端核对原文。'
 let activeParses = 0
 
@@ -534,173 +522,6 @@ function parseInWorker(input, res) {
     worker.once('error', () => { finish(); failed() })
     worker.once('exit', () => { finish(); failed() })
   })
-}
-
-function buildArchiveKpis(rawSummaries, consolidated, parseOptions = {}) {
-  const opts = parseOptions && typeof parseOptions === 'object' ? parseOptions : { declaredVatSalesCny: parseOptions }
-  const declaredVatSalesCny = opts.declaredVatSalesCny
-  const fxRates = opts.fxRates && typeof opts.fxRates === 'object' ? opts.fxRates : {}
-  const c = consolidated
-  const summaries = rawSummaries || []
-  const counts = { P0: 0, P1: 0, P2: 0 }
-  for (const summary of summaries) {
-    for (const anomaly of summary.anomalies || []) {
-      const severity = String(anomaly.severity || '').slice(0, 2)
-      if (Object.hasOwn(counts, severity)) counts[severity]++
-    }
-  }
-  const salesSummaries = summaries.filter((s) => s.role !== 'settlement_wallet' && s.role !== 'bank_receipt')
-  const sites = [...new Set(salesSummaries.map((s) => s.site).filter((x) => typeof x === 'string' && /^(?:[A-Z]{2,3}|EUROPE|DTC|GLOBAL)$/.test(x)))]
-  const currencies = [...new Set(salesSummaries.map((s) => s.currency).filter((x) => typeof x === 'string' && /^[A-Z]{3}$/.test(x)))]
-  const foreignCurrencies = currencies.filter((ccy) => ccy !== 'CNY')
-  const singleFx = Number.isFinite(Number(opts.fxRateToCny)) && Number(opts.fxRateToCny) > 0 && foreignCurrencies.length === 1
-    ? Number(opts.fxRateToCny)
-    : null
-  const fxEur = Number(fxRates.EUR) > 0 ? Number(fxRates.EUR) : (foreignCurrencies[0] === 'EUR' && singleFx ? singleFx : 7.8)
-  const fxUsd = Number(fxRates.USD) > 0 ? Number(fxRates.USD) : (foreignCurrencies[0] === 'USD' && singleFx ? singleFx : 7.2)
-
-  // 将 rawSummaries 按顺序对齐到 consolidated.breakdown，获取不重叠销售表及订单笔数
-  const rawByIdx = summaries
-  const activeSalesRows = []
-  ;(c.breakdown || []).forEach((b, idx) => {
-    if (b.role !== 'sales_platform') return
-    const rawS = rawByIdx[idx]
-    const rawOrderCnt = rawS
-      ? (rawS.orderCount ?? rawS.positiveOrderCount ?? rawS.transactionCount)
-      : (b.orderCount ?? b.transactionCount)
-    const orderCount = Number.isSafeInteger(rawOrderCnt) && rawOrderCnt >= 0
-      ? rawOrderCnt
-      : (Number.isSafeInteger(b.orderCount) && b.orderCount >= 0 ? b.orderCount : null)
-    const grossOrigNum = Number.isFinite(Number(b.grossOrig))
-      ? Number(b.grossOrig)
-      : (rawS && typeof rawS.taxReportingGrossRef === 'bigint' ? toNumber2(rawS.taxReportingGrossRef) : null)
-    activeSalesRows.push({
-      platform: b.platform,
-      site: b.site || rawS?.site || null,
-      currency: b.currency || rawS?.currency || null,
-      grossCny: b.grossCny ?? 0,
-      refundCny: b.refundCny ?? 0,
-      netSalesCny: b.netSalesCny ?? 0,
-      feesCny: b.feesCny ?? 0,
-      payoutCny: b.payoutCny ?? 0,
-      grossOrig: grossOrigNum,
-      transactionCount: orderCount,
-    })
-  })
-
-  const euRows = activeSalesRows.filter((r) => r.site && EU_ARCHIVE_SITES.has(r.site))
-  const usRows = activeSalesRows.filter((r) => (r.site && US_ARCHIVE_SITES.has(r.site)) || r.platform === 'Walmart')
-
-  let euOrigSum = 0
-  let euOrigCnt = 0
-  let euEstSum = 0
-  let euEstCnt = 0
-  let euOrdSum = 0
-  let euOrdKnown = 0
-  let euOrdMissing = false
-  for (const r of euRows) {
-    if (r.currency === 'EUR' && r.grossOrig !== null) {
-      euOrigSum += r.grossOrig
-      euOrigCnt++
-    } else if (r.grossCny > 0 && fxEur > 0) {
-      euEstSum += r.grossCny / fxEur
-      euEstCnt++
-    }
-    if (r.transactionCount !== null) {
-      euOrdSum += r.transactionCount
-      euOrdKnown++
-    } else {
-      euOrdMissing = true
-    }
-  }
-  const euSalesEur = (euOrigCnt > 0 || euEstCnt > 0) ? Math.round((euOrigSum + euEstSum) * 100) / 100 : null
-  const euOrderCount = euRows.length > 0 && euOrdKnown > 0 && !euOrdMissing ? euOrdSum : null
-
-  let usOrigSum = 0
-  let usOrigCnt = 0
-  let usEstSum = 0
-  let usEstCnt = 0
-  let usOrdSum = 0
-  let usOrdKnown = 0
-  let usOrdMissing = false
-  for (const r of usRows) {
-    if (r.currency === 'USD' && r.grossOrig !== null) {
-      usOrigSum += r.grossOrig
-      usOrigCnt++
-    } else if (r.grossCny > 0 && fxUsd > 0) {
-      usEstSum += r.grossCny / fxUsd
-      usEstCnt++
-    }
-    if (r.transactionCount !== null) {
-      usOrdSum += r.transactionCount
-      usOrdKnown++
-    } else {
-      usOrdMissing = true
-    }
-  }
-  const usSalesUsd = (usOrigCnt > 0 || usEstCnt > 0) ? Math.round((usOrigSum + usEstSum) * 100) / 100 : null
-  const usTransactionCount = usRows.length > 0 && usOrdKnown > 0 && !usOrdMissing ? usOrdSum : null
-
-  const hasMixed = (euOrigCnt > 0 && euEstCnt > 0) || (usOrigCnt > 0 && usEstCnt > 0)
-  const hasEstOnly = !hasMixed && ((euOrigCnt === 0 && euEstCnt > 0) || (usOrigCnt === 0 && usEstCnt > 0)) && euOrigCnt === 0 && usOrigCnt === 0
-  const currencySource = hasMixed ? 'mixed_estimated' : hasEstOnly ? 'estimated_from_cny' : ((euOrigCnt > 0 || usOrigCnt > 0) ? 'recorded_orig' : null)
-
-  const fc = c.fundChain
-  const s3 = fc?.stage3 || null
-  const rawS3Status = s3?.stage3Status ?? fc?.stage3VerificationStatus ?? null
-  const stage3Status = ['matched', 'partial', 'candidate_only', 'pending_bank_receipt'].includes(rawS3Status)
-    ? rawS3Status
-    : (rawS3Status ? 'pending_bank_receipt' : null)
-  const stage3CorporateRepatriatedCny = fc && fc.walletCount > 0 ? fc.stage3CorporateRepatriatedCny : null
-  const stage3ExpectedCny = s3?.stage2CorporateExpectedCny ?? stage3CorporateRepatriatedCny
-  const stage3BankReceivedCny = fc?.bankReceivedCny ?? (s3 && s3.stats?.matchedCount > 0 ? s3.stage3MatchedCny : null)
-  const stage3UnmatchedCny = s3
-    ? (s3.inTransitUnmatchedCny ?? s3.fxGapOrInTransitCny ?? Math.max(0, Math.round(((stage3ExpectedCny ?? 0) - (stage3BankReceivedCny ?? 0)) * 100) / 100))
-    : null
-  const stage3CoverageComplete = Boolean(c.coverageComplete !== false)
-  const stage3Verified = Boolean(
-    stage3CoverageComplete &&
-    stage3Status === 'matched' &&
-    stage3BankReceivedCny !== null &&
-    (stage3UnmatchedCny ?? 0) === 0,
-  )
-
-  return {
-    platforms: [...new Set(summaries.filter((item) => item.role !== 'bank_receipt').map((item) => item.platform))],
-    sheetCount: summaries.length,
-    rowCount: summaries.reduce((total, item) => total + (item.rawRowCount || 0), 0),
-    grossCny: c.totals.grossCny,
-    refundCny: c.totals.refundCny,
-    netSalesCny: c.totals.netSalesCny,
-    feesCny: c.totals.feesCny,
-    payoutCny: c.totals.payoutCny,
-    stage2WalletInboundCny: fc && fc.walletCount > 0 ? fc.stage2WalletInboundCny : null,
-    stage3CorporateRepatriatedCny,
-    stage3ExpectedCny,
-    stage3BankReceivedCny,
-    stage3UnmatchedCny,
-    stage3Status,
-    stage3CoverageComplete,
-    stage3Verified,
-    currencySource,
-    sites,
-    currencies,
-    euSalesEur,
-    euOrderCount,
-    usSalesUsd,
-    usTransactionCount,
-    platformBreakdown: activeSalesRows,
-    p0Count: counts.P0,
-    p1Count: counts.P1,
-    p2Count: counts.P2,
-    declaredVatSalesCny,
-  }
-}
-
-function getArchiveMonth(summaries = []) {
-  const months = new Set(summaries.map((item) => item.period))
-  const [month] = months
-  return months.size === 1 && /^(?:201[5-9]|20[2-9][0-9])-(?:0[1-9]|1[0-2])$/.test(month) ? month : undefined
 }
 
 /** 创建设置页与工作台后端路由处理器（导出以便单元测试直接验证准入、缓存与脱敏逻辑）。 */
@@ -1134,7 +955,15 @@ export function createFintaxApiHandler({ getConnection, parseCacheOptions } = {}
         if (body.month !== verifiedMonth) {
           return send(400, { code: 'ARCHIVE_PERIOD_MISMATCH', error: '归档账期须与已核对账单账期一致。' })
         }
-        const saved = saveSnapshot({ ...body, ...verifiedKpis })
+        const safeSnapshotInput = {}
+        for (const key of [
+          'month', 'period', 'entityName', 'entityKey', 'entityLabel', 'distinctNewEntity',
+          'storeScope', 'shopKey', 'shopLabel', 'vatTaxpayerType', 'citAssessedMode',
+          'zeroSalesConfirmed', 'conflictMode', 'targetId', 'expectedRevision', 'label',
+        ]) {
+          if (Object.hasOwn(body, key) && body[key] !== undefined) safeSnapshotInput[key] = body[key]
+        }
+        const saved = saveSnapshot({ ...safeSnapshotInput, ...verifiedKpis }, null)
         if (saved.conflict) {
           const isRevisionConflict = saved.conflictType === 'revision_conflict' || saved.reason === 'revision_mismatch'
           return send(409, {

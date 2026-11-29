@@ -11,7 +11,7 @@ import { CalculatorTab } from './tab_calc.js'
 import { AnnualArchiveTab } from './tab_annual.js'
 import { SettingsTab } from './settings.js'
 
-export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
+export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalResetNonce = 0 }) {
   const [activeLang, setActiveLang] = useState(() => lang || getLang(ctx))
   useEffect(() => {
     if (lang) setActiveLang(lang)
@@ -27,7 +27,10 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
   const [status, setStatus] = useState({ loading: true, configured: false, source: 'none', defaultKbId: '', defaultKbName: '', version: '' })
   const [marketUpdate, setMarketUpdate] = useState(null)
   const [copiedKey, setCopiedKey] = useState('')
+  const [copyErrorMsg, setCopyErrorMsg] = useState('')
   const [calcSeed, setCalcSeed] = useState(null)
+  const [localResetNonce, setLocalResetNonce] = useState(0)
+  const effectiveResetNonce = localResetNonce + (Number(externalResetNonce) || 0)
   const [imaDrawer, setImaDrawer] = useState({ open: false, query: '', nonce: 0 })
   const [startStatus] = useLatestRequest()
   const [startCopy] = useLatestRequest()
@@ -55,6 +58,9 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
   }, [startStatus])
 
   useEffect(() => { refreshStatus() }, [refreshStatus])
+  useEffect(() => {
+    if (externalResetNonce) refreshStatus()
+  }, [externalResetNonce, refreshStatus])
 
   // Passive read-only dsh-market Update API v1 probe (only runs when backend advertises capability; fails silently).
   useEffect(() => {
@@ -69,15 +75,28 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
   useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current) }, [])
 
   const onCopyText = async (key, text) => {
-    if (!navigator.clipboard?.writeText) return
     const request = startCopy()
+    setCopyErrorMsg('')
+    const showCopyFailure = () => {
+      if (!request.isCurrent()) return
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      setCopiedKey('')
+      setCopyErrorMsg(isZh ? '当前浏览器禁止自动复制，请手动选中文本复制。' : 'Clipboard unavailable — please select and copy manually.')
+      copyTimerRef.current = setTimeout(() => { if (request.isCurrent()) setCopyErrorMsg('') }, 3200)
+    }
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      showCopyFailure()
+      return
+    }
     try {
       await navigator.clipboard.writeText(text)
       if (!request.isCurrent()) return
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       setCopiedKey(key)
       copyTimerRef.current = setTimeout(() => { if (request.isCurrent()) setCopiedKey('') }, 1800)
-    } catch { /* ignore */ }
+    } catch {
+      showCopyFailure()
+    }
   }
 
   const onSendToChat = useCallback((promptText) => {
@@ -94,11 +113,13 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
     onCopyText('drawer-chat', promptText)
   }, [ctx])
 
-  const credLabel = status.configured
-    ? status.defaultKbId
-      ? `IMA 知识库 · ${t.defaultKbBound}${status.defaultKbName || status.defaultKbId}`
-      : status.source === 'env' ? t.statusReadyEnv : status.source === 'mixed' ? t.statusReadyMixed : t.statusReadyFile
-    : t.statusMissing
+  const credLabel = status.browserStandalone
+    ? (isZh ? '纯浏览器本地离线 · 0 字节上传' : 'Browser Local-First · 0 Bytes Uploaded')
+    : status.configured
+      ? status.defaultKbId
+        ? `IMA 知识库 · ${t.defaultKbBound}${status.defaultKbName || status.defaultKbId}`
+        : status.source === 'env' ? t.statusReadyEnv : status.source === 'mixed' ? t.statusReadyMixed : t.statusReadyFile
+      : t.statusMissing
 
   return h(
     'div',
@@ -114,7 +135,7 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', maxWidth: '100%' } },
           marketUpdate?.hasUpdate && h('span', { className: 'ftx-upd-pill', title: marketUpdate.notes || '' }, `${t.updateAvailable} v${marketUpdate.latestVersion}`),
-          h('div', { className: 'ftx-kb-pill', title: credLabel }, h(Icon, { kind: 'book', size: 15 }), h('span', { className: 'ftx-kb-dot', style: { background: status.configured ? 'var(--ftx-ok)' : 'var(--ftx-orange)' } }), h('span', { className: 'ftx-kb-pill-txt' }, credLabel)),
+          h('div', { className: 'ftx-kb-pill', title: credLabel }, h(Icon, { kind: 'book', size: 15 }), h('span', { className: 'ftx-kb-dot', style: { background: status.configured || status.browserStandalone ? 'var(--ftx-ok)' : 'var(--ftx-orange)' } }), h('span', { className: 'ftx-kb-pill-txt' }, credLabel)),
         ),
       ),
       h(
@@ -126,10 +147,11 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
         h('button', { type: 'button', className: `ftx-tab${tab === 'settings' ? ' is-active' : ''}`, onClick: () => setTab('settings') }, t.tabSettings),
         h('span', { className: 'ftx-local-tag' }, h('i', null), t.localPill),
       ),
-      h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma })),
+      copyErrorMsg && h('div', { className: 'ftx-gap', role: 'status', 'aria-live': 'polite' }, h('i', { className: 'att' }, '!'), h('span', null, copyErrorMsg)),
+      h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma })),
       h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
-      h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', t, isZh, onOpenIma })),
-      h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate })),
+      h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', localResetNonce: effectiveResetNonce, t, isZh, onOpenIma })),
+      h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => setLocalResetNonce((n) => n + 1) })),
       h(ImaQuickDrawer, {
         open: imaDrawer.open,
         initialQuery: imaDrawer.query,

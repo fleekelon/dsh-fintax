@@ -6,7 +6,7 @@ import { CoverageDetails, DialGauge, Icon } from './components.js'
 import { renderStage3FundChainPanel } from './stage3_panel.js'
 import { renderAuditLowerSection } from './audit_tables.js'
 
-export function StatementRadarTab({ active = true, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma }) {
+export function StatementRadarTab({ active = true, localResetNonce = 0, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma }) {
   const [dragging, setDragging] = useState(false)
   const [platform, setPlatform] = useState('auto')
   const [source, setSource] = useState(null)
@@ -55,6 +55,18 @@ export function StatementRadarTab({ active = true, t, status, refreshStatus, onC
   const [snapMonth, setSnapMonth] = useState('')
   const [snapMsg, setSnapMsg] = useState('')
   const [includeAppendix, setIncludeAppendix] = useState(false)
+
+  useEffect(() => {
+    if (!localResetNonce) return
+    invalidateParse(); invalidateReportExport(); invalidateSnapshot(); invalidateHistory(); invalidateTrend()
+    setSource(null); setReportPayload(null); setCacheToken(null); setData(null)
+    setBusy(false); setReportExporting(false); setSnapSaving(false)
+    setErr(''); setFailedCoverage(null); setInputsChanged(false)
+    setFxMap({}); fxEditVersion.current = 0; setFxSaveMsg(''); setDeclaredCny('')
+    setSnapConflict(null); setSnapMsg(''); setSnapMonth(''); setSnapLabel('')
+    setActiveEntityFilter(''); setHistState({ history: [], rolling12m: null })
+    setHistoryRevision((prev) => prev + 1)
+  }, [localResetNonce, invalidateParse, invalidateReportExport, invalidateSnapshot, invalidateHistory, invalidateTrend])
 
   useEffect(() => {
     if (fxEditVersion.current !== 0 || !status?.customFxRates) return

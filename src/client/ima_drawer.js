@@ -70,7 +70,7 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
       const res = await callApi('/ima-quick', {
         method: 'POST',
         signal: req.signal,
-        body: JSON.stringify({ query: q, kbId: status?.defaultKbId || undefined, limit: 6 }),
+        body: JSON.stringify({ query: q, kbId: status?.defaultKbId || undefined, limit: 6, lang: isZh ? 'zh' : 'en' }),
       })
       if (req.isCurrent()) setPayload(res)
     } catch (e) {

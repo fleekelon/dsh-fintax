@@ -19,7 +19,7 @@ function buildAnnualQuery(params) {
     .join('&')
 }
 
-export function AnnualArchiveTab({ active, t, isZh, onOpenIma }) {
+export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenIma }) {
   const [year, setYear] = useState('2026')
   const [entityKey, setEntityKey] = useState('')
   const [summary, setSummary] = useState(null)
@@ -63,6 +63,13 @@ export function AnnualArchiveTab({ active, t, isZh, onOpenIma }) {
       if (req.isCurrent()) setBusy(false)
     }
   }, [year, entityKey, startLoad, isZh])
+
+  useEffect(() => {
+    if (!localResetNonce) return
+    setEntityKey(''); setSummary(null); setHistoryList([])
+    setReassignTarget(null); setReassignConflict(null); setBackupMsg(''); setInfoMsg(''); setErr('')
+    if (active) loadAnnual(year, '')
+  }, [localResetNonce, active, year, loadAnnual])
 
   useEffect(() => {
     if (!active) return

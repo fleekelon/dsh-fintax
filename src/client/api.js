@@ -42,9 +42,18 @@ const CLIENT_SESSION_ID = (() => {
   return hex
 })()
 let sessionAssertion = ''
+let localApiTransport = null
+
+export function setLocalApiTransport(fn) {
+  localApiTransport = typeof fn === 'function' ? fn : null
+}
 
 export async function callApi(path, options = {}) {
   const { timeout = 25000, signal, ...rest } = options
+  if (localApiTransport) {
+    signal?.throwIfAborted()
+    return await localApiTransport(path, { timeout, signal, ...rest })
+  }
   const ctrl = new AbortController()
   const abort = () => ctrl.abort()
   signal?.throwIfAborted()
@@ -169,6 +178,7 @@ const SEMVER_RE = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/
  * so an empty `{}` or non-market JSON response is never misclassified as supported/up-to-date.
  */
 export async function probeMarketUpdate(currentVersion, signal) {
+  if (localApiTransport) return null
   const ctrl = new AbortController()
   const abort = () => ctrl.abort()
   if (signal?.aborted) return null

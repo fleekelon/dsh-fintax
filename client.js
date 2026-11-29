@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): 53c2e67848a47bb4
+ * Source SHA-256 (prefix): 69580d12064e0d53
  *
  * dsh-fintax v0.9.1 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：Dieter Rams / Braun 精密计算仪器风（哑光铝壳 + 橄榄绿 LCD 屏 + 动态双指针红线表盘 + 信号橙预警）。
@@ -578,9 +578,18 @@ window.__ModuleLoader__.load({
       return hex
     })()
     let sessionAssertion = ''
+    let localApiTransport = null
+
+    function setLocalApiTransport(fn) {
+      localApiTransport = typeof fn === 'function' ? fn : null
+    }
 
     async function callApi(path, options = {}) {
       const { timeout = 25000, signal, ...rest } = options
+      if (localApiTransport) {
+        signal?.throwIfAborted()
+        return await localApiTransport(path, { timeout, signal, ...rest })
+      }
       const ctrl = new AbortController()
       const abort = () => ctrl.abort()
       signal?.throwIfAborted()
@@ -705,6 +714,7 @@ window.__ModuleLoader__.load({
      * so an empty `{}` or non-market JSON response is never misclassified as supported/up-to-date.
      */
     async function probeMarketUpdate(currentVersion, signal) {
+      if (localApiTransport) return null
       const ctrl = new AbortController()
       const abort = () => ctrl.abort()
       if (signal?.aborted) return null
@@ -1283,7 +1293,7 @@ window.__ModuleLoader__.load({
           const res = await callApi('/ima-quick', {
             method: 'POST',
             signal: req.signal,
-            body: JSON.stringify({ query: q, kbId: status?.defaultKbId || undefined, limit: 6 }),
+            body: JSON.stringify({ query: q, kbId: status?.defaultKbId || undefined, limit: 6, lang: isZh ? 'zh' : 'en' }),
           })
           if (req.isCurrent()) setPayload(res)
         } catch (e) {
@@ -1829,7 +1839,7 @@ window.__ModuleLoader__.load({
     // Tab 1: Offline Statement Radar (17 channels + bank receipts, demo:v9, Stage 3, parseCache export).
 
 
-    function StatementRadarTab({ active = true, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma }) {
+    function StatementRadarTab({ active = true, localResetNonce = 0, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma }) {
       const [dragging, setDragging] = useState(false)
       const [platform, setPlatform] = useState('auto')
       const [source, setSource] = useState(null)
@@ -1878,6 +1888,18 @@ window.__ModuleLoader__.load({
       const [snapMonth, setSnapMonth] = useState('')
       const [snapMsg, setSnapMsg] = useState('')
       const [includeAppendix, setIncludeAppendix] = useState(false)
+
+      useEffect(() => {
+        if (!localResetNonce) return
+        invalidateParse(); invalidateReportExport(); invalidateSnapshot(); invalidateHistory(); invalidateTrend()
+        setSource(null); setReportPayload(null); setCacheToken(null); setData(null)
+        setBusy(false); setReportExporting(false); setSnapSaving(false)
+        setErr(''); setFailedCoverage(null); setInputsChanged(false)
+        setFxMap({}); fxEditVersion.current = 0; setFxSaveMsg(''); setDeclaredCny('')
+        setSnapConflict(null); setSnapMsg(''); setSnapMonth(''); setSnapLabel('')
+        setActiveEntityFilter(''); setHistState({ history: [], rolling12m: null })
+        setHistoryRevision((prev) => prev + 1)
+      }, [localResetNonce, invalidateParse, invalidateReportExport, invalidateSnapshot, invalidateHistory, invalidateTrend])
 
       useEffect(() => {
         if (fxEditVersion.current !== 0 || !status?.customFxRates) return
@@ -2579,31 +2601,33 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: `ftx-chain-cell${type11Ineligible ? ' danger' : ''}` },
-              h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, 'Type 11 直邮单件净利'),
-              h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, type11Ineligible ? '不适用 Type 11' : `$${t11Profit}`),
-              h('span', { style: { fontSize: 11, color: type11Ineligible ? 'var(--ftx-orange)' : 'var(--ftx-mut)' } }, type11Ineligible ? '完税价 >$2,500 须走 Type 01 正式报关' : `单件关税 $${t11Duty}`),
+              h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? 'Type 11 直邮单件净利' : 'Type 11 Direct Net/Unit'),
+              h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, type11Ineligible ? (isZh ? '不适用 Type 11' : 'Ineligible') : `$${t11Profit}`),
+              h('span', { style: { fontSize: 11, color: type11Ineligible ? 'var(--ftx-orange)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}` : `Duty $${t11Duty}/unit`)),
             ),
             h(
               'div',
               { className: 'ftx-chain-cell ok' },
-              h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, '9810 海外仓 DDP 单件净利'),
+              h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '9810 海外仓 DDP 单件净利' : '9810 Warehouse DDP Net/Unit'),
               h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, `$${ddpProfit}`),
-              h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `单件利差 $${unitDiff}${afterHike != null ? ` · 2027 FBA+$0.19后 $${afterHike}` : ''}`),
+              h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `单件利差 $${unitDiff}${afterHike != null ? ` · 2027 FBA+$0.19后 $${afterHike}` : ''}` : `Spread $${unitDiff}${afterHike != null ? ` · Post-2027 FBA +$0.19: $${afterHike}` : ''}`),
             ),
             ieepa &&
               h(
                 'div',
                 { className: `ftx-chain-cell${achHold ? ' danger' : ''}` },
-                h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, 'IEEPA/CAPE 核定退税 & ACE ACH'),
+                h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? 'IEEPA/CAPE 核定退税 & ACE ACH' : 'IEEPA/CAPE Refund & ACE ACH'),
                 h('b', { className: 'ftx-mono', style: { fontSize: 16, color: achHold ? 'var(--ftx-orange)' : 'var(--ftx-ink)' } }, `$${result.ieepaEligibleRefundUsd ?? ieepa.eligibleRefundUsd ?? 0}`),
-                h('span', { style: { fontSize: 11, color: achHold ? 'var(--ftx-orange)' : 'var(--ftx-mut)', fontWeight: achHold ? 700 : 400 } }, achHold ? 'P0: ACE ACH Hold 阻断退税' : (ieepa.status || '窗口已校验')),
+                h('span', { style: { fontSize: 11, color: achHold ? 'var(--ftx-orange)' : 'var(--ftx-mut)', fontWeight: achHold ? 700 : 400 } }, achHold ? (isZh ? 'P0: ACE ACH Hold 阻断退税' : 'P0: ACE ACH Hold blocks refund') : (ieepa.status || (isZh ? '窗口已校验' : 'Window verified'))),
               ),
           ),
           h(
             'div',
             { className: 'ftx-gap', style: { fontSize: 11.8, padding: '7px 10px' } },
             h('i', { className: 'att' }, '!'),
-            h('span', null, '2027-01-05 美线红线：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'),
+            h('span', null, isZh
+              ? '2027-01-05 美线红线：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
+              : '2027-01-05 US Redline: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).'),
           ),
         )
       }
@@ -2614,23 +2638,23 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'ftx-chain-cell danger' },
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, '方案 A · 硬混一票（A1 视同内销 / A2 不退）'),
+            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '方案 A · 硬混一票（A1 视同内销 / A2 不退）' : 'Plan A · Mixed Single Entry (Deemed Domestic / No Rebate)'),
             h('b', { className: 'ftx-mono', style: { fontSize: 16, color: 'var(--ftx-orange)' } }, `¥${Number(result.mixedDeemedNetProfitCny ?? 0).toLocaleString()}`),
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `免税不退对照 ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}`),
+            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `免税不退对照 ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}` : `Exempt baseline ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}`),
           ),
           h(
             'div',
             { className: `ftx-chain-cell${result.recommendedPlan === 'split_0110_and_no_invoice' ? ' ok' : ''}` },
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `方案 B · 0110 退税 + ${result.splitNoInvoiceMode || '9810'} 拆单`),
+            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `方案 B · 0110 退税 + ${result.splitNoInvoiceMode || '9810'} 拆单` : `Plan B · 0110 Rebate + ${result.splitNoInvoiceMode || '9810'} Split`),
             h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, `¥${Number(result.splitNetProfitCny ?? 0).toLocaleString()}`),
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `较硬混多保住 ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()}`),
+            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `较硬混多保住 ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()}` : `Saves ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()} vs mixed`),
           ),
           h(
             'div',
             { className: `ftx-chain-cell${result.recommendedPlan === 'all_invoiced_0110' ? ' ok' : ''}` },
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, '方案 C · 加点补票全走 0110'),
+            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '方案 C · 加点补票全走 0110' : 'Plan C · Markup Invoice All-0110'),
             h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, `¥${Number(result.allInvoiced0110NetProfitCny ?? 0).toLocaleString()}`),
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `临界加点率 g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%`),
+            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `临界加点率 g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%` : `Breakeven markup g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%`),
           ),
         )
       }
@@ -2715,7 +2739,7 @@ window.__ModuleLoader__.load({
           return h('select', { value: String(vals[f.key] ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, h('option', { value: '' }, t.unverified), h('option', { value: 'true' }, isZh ? '是' : 'Yes'), h('option', { value: 'false' }, isZh ? '否' : 'No'))
         }
         if (f.type === 'bool') {
-          return h('select', { value: vals[f.key] ? 'true' : 'false', onChange: (e) => setField(f.key, e.target.value === 'true'), className: 'ftx-input' }, h('option', { value: 'true' }, '是 (True)'), h('option', { value: 'false' }, '否 (False)'))
+          return h('select', { value: vals[f.key] ? 'true' : 'false', onChange: (e) => setField(f.key, e.target.value === 'true'), className: 'ftx-input' }, h('option', { value: 'true' }, isZh ? '是 (True)' : 'Yes (True)'), h('option', { value: 'false' }, isZh ? '否 (False)' : 'No (False)'))
         }
         if (f.type === 'select') {
           return h('select', { value: String(vals[f.key] ?? f.def ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, ...(f.options || []).map((opt) => h('option', { key: opt.value, value: opt.value }, opt.label)))
@@ -2795,7 +2819,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--ftx-line)', paddingTop: 10 } },
-                h('button', { type: 'button', className: 'ftx-btn-sm', style: { alignSelf: 'flex-start' }, onClick: () => setShowAdv(!showAdv) }, showAdv ? '收起高级口径参数 ▲' : `展开高级口径参数（${sc.advancedFields.length} 项）▼`),
+                h('button', { type: 'button', className: 'ftx-btn-sm', style: { alignSelf: 'flex-start' }, onClick: () => setShowAdv(!showAdv) }, showAdv ? (isZh ? '收起高级口径参数 ▲' : 'Hide Advanced Parameters ▲') : (isZh ? `展开高级口径参数（${sc.advancedFields.length} 项）▼` : `Show Advanced Parameters (${sc.advancedFields.length}) ▼`)),
                 showAdv &&
                   h(
                     'div',
@@ -2806,8 +2830,8 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
-              h('button', { type: 'button', className: 'ftx-act pri', style: { height: 40, padding: '0 20px' }, disabled: busy, onClick: () => runCalc(sc, vals) }, busy ? '计算中…' : '立即代码精算（0 Token）'),
-              result && h('button', { type: 'button', className: 'ftx-act', style: { height: 40 }, onClick: () => onCopyText('calc-ai', aiPrompt) }, copiedKey === 'calc-ai' ? t.copied : '复制结果去查 IMA 原文'),
+              h('button', { type: 'button', className: 'ftx-act pri', style: { height: 40, padding: '0 20px' }, disabled: busy, onClick: () => runCalc(sc, vals) }, busy ? (isZh ? '计算中…' : 'Calculating…') : (isZh ? '立即代码精算（0 Token）' : 'Run Deterministic Calc (0 Token)')),
+              result && h('button', { type: 'button', className: 'ftx-act', style: { height: 40 }, onClick: () => onCopyText('calc-ai', aiPrompt) }, copiedKey === 'calc-ai' ? t.copied : (isZh ? '复制结果去查 IMA 原文' : 'Copy Result for IMA Lookup')),
               result && typeof onOpenIma === 'function' && h('button', { type: 'button', className: 'ftx-act', style: { height: 40 }, onClick: () => onOpenIma(imaQuery) }, t.imaQuickBtn),
             ),
             err && h('div', { className: 'ftx-gap' }, h('i', { className: 'att' }, '!'), h('span', null, err)),
@@ -2819,7 +2843,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: `ftx-lcd${result.eligible === false || result.exceeded === true ? ' warn' : ''}`, style: { margin: 0 } },
-                h('div', { className: 'ftx-lcd-lbl' }, h('span', null, '确定性引擎精算结论'), h('span', { className: 'ftx-mono', style: { fontSize: 10 } }, sc.code.toUpperCase())),
+                h('div', { className: 'ftx-lcd-lbl' }, h('span', null, isZh ? '确定性引擎精算结论' : 'Deterministic Engine Result'), h('span', { className: 'ftx-mono', style: { fontSize: 10 } }, sc.code.toUpperCase())),
                 h('div', { style: { fontSize: 17.5, fontWeight: 700, lineHeight: 1.45, color: 'var(--ftx-lcd-ink)', marginTop: 4 } }, headline),
               ),
               renderV9ResultCards({ code: sc.code, result, isZh }),
@@ -2865,7 +2889,7 @@ window.__ModuleLoader__.load({
         .join('&')
     }
 
-    function AnnualArchiveTab({ active, t, isZh, onOpenIma }) {
+    function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenIma }) {
       const [year, setYear] = useState('2026')
       const [entityKey, setEntityKey] = useState('')
       const [summary, setSummary] = useState(null)
@@ -2909,6 +2933,13 @@ window.__ModuleLoader__.load({
           if (req.isCurrent()) setBusy(false)
         }
       }, [year, entityKey, startLoad, isZh])
+
+      useEffect(() => {
+        if (!localResetNonce) return
+        setEntityKey(''); setSummary(null); setHistoryList([])
+        setReassignTarget(null); setReassignConflict(null); setBackupMsg(''); setInfoMsg(''); setErr('')
+        if (active) loadAnnual(year, '')
+      }, [localResetNonce, active, year, loadAnnual])
 
       useEffect(() => {
         if (!active) return
@@ -3363,7 +3394,7 @@ window.__ModuleLoader__.load({
     // Settings tab: Tencent IMA OpenAPI credentials, default KB binding, and passive dsh-market Update API v1 check.
 
 
-    function SettingsTab({ t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe }) {
+    function SettingsTab({ t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe, onLocalDataCleared }) {
       const [clientId, setClientId] = useState('')
       const [apiKey, setApiKey] = useState('')
       const [manualKbId, setManualKbId] = useState('')
@@ -3435,6 +3466,66 @@ window.__ModuleLoader__.load({
       const verText = status?.version || CLIENT_VERSION
       const channelsCount = status?.supportedChannels || 17
       const enginesCount = status?.calcEngineCount || 14
+
+      if (status?.browserStandalone) {
+        const onClearLocalWebData = async () => {
+          setSaving(true); setMsg(null)
+          try {
+            const data = await callApi('/browser/clear-local', { method: 'POST', body: '{}' })
+            if (typeof onLocalDataCleared === 'function') onLocalDataCleared()
+            setMsg({ ok: true, text: isZh ? '已彻底清除当前浏览器归档、汇率及当前页未导出的内存账单。' : 'Cleared local browser archives, custom FX rates, and in-memory parsed statements.' })
+            await refreshStatus(data?.status || undefined)
+          } catch (err) {
+            setMsg({ ok: false, text: err.message })
+          } finally {
+            setSaving(false)
+          }
+        }
+        return h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+          h(
+            'section',
+            { className: 'ftx-panel' },
+            h('div', { className: 'ftx-inst-head' }, h('span', null, isZh ? '1. 纯浏览器本地离线运行模式（Local-First）' : '1. Browser Local-First Offline Mode'), h('small', null, 'ZERO UPLOAD / WORKER')),
+            status.storagePersistent === false && h('div', { className: 'ftx-gap' }, h('i', { className: 'att' }, '!'), h('span', null, isZh
+              ? '当前浏览器禁用或受限于 localStorage：归档快照与汇率仅暂存在本标签页内存，刷新或关闭页面即丢失，请及时在「年度汇算」页导出 JSON 备份。'
+              : 'localStorage is unavailable in this browser session: archives and FX rates stay in tab memory only and will be lost on reload. Export a JSON backup promptly.')),
+            h('div', { style: { fontSize: 12.8, color: 'var(--ftx-ink)', lineHeight: 1.65 } }, isZh
+              ? '你当前使用的是免安装浏览器本地离线工作台：17 大销售/结汇通道与国内 6 大行回单解析、报告渲染在浏览器内联 Web Worker 后台线程执行，14 项确定性算税与 Q1–Q4 年度汇总在浏览器主线程本地执行，原始账单 0 字节离开本机。'
+              : 'You are running the zero-install Browser Local-First Workbench: 17-channel + bank receipt parsing and report exports run in an inlined browser Web Worker, while the 14 deterministic tax engines and Q1–Q4 summaries execute locally on the main thread with 0 bytes uploaded.'),
+            h('div', { style: { fontSize: 12.2, color: 'var(--ftx-mut)', lineHeight: 1.6 } }, isZh
+              ? '本地持久化说明：浏览器 localStorage 仅保存月度汇总 KPI、你主动填写的主体名/主体编码/店铺范围/备注以及自定义汇率（绝不写入原始账单文件或逐笔订单明细）。点击下方按钮将强制清空当前浏览器持久键、清零所有同源标签页的 Worker 缓存及已载入页面的内存账单，并支持从损坏 JSON 恢复。'
+              : 'Persistence note: browser localStorage stores monthly KPI summaries, your entered entity/shop/note labels, and custom FX presets (never raw statement files or order rows). Clearing below wipes persisted keys, resets all same-origin tabs and Workers, and recovers from corrupted JSON.'),
+            h(
+              'div',
+              { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
+              h('button', { type: 'button', className: 'ftx-btn-sm danger', style: { height: 36, padding: '0 14px' }, disabled: saving, onClick: onClearLocalWebData }, saving ? (isZh ? '清理中…' : 'Clearing…') : (isZh ? '清除本机浏览器归档与汇率' : 'Clear Browser Local Storage')),
+              msg && h('span', { style: { fontSize: 12.5, fontWeight: 700, color: msg.ok ? 'var(--ftx-ok)' : 'var(--ftx-orange)' } }, msg.text),
+            ),
+          ),
+          h(
+            'section',
+            { className: 'ftx-panel' },
+            h('div', { className: 'ftx-inst-head' }, h('span', null, isZh ? '2. 腾讯 IMA 知识库直连检索（桌面端进阶能力）' : '2. Tencent IMA OpenAPI Integration (Desktop Edition)'), h('small', null, 'DSH DESKTOP / 0O600')),
+            h('div', { style: { fontSize: 12.5, color: 'var(--ftx-mut)', lineHeight: 1.6 } }, isZh
+              ? '受浏览器跨域安全策略（CORS）与明文密钥隔离要求限制，纯静态网页不保存腾讯 IMA API Key。如需在工作台内一键检索 IMA 法规原文或配合 AI 深入追问，请在 DeepSeek Harness (DSH) 桌面端安装开源插件 dsh-fintax（密钥以 0o600 落盘本机，直连腾讯 IMA 跨境财税知识库与联动母表），或直接扫码打开腾讯 IMA 客户端查阅。'
+              : 'Due to browser CORS and secret-isolation boundaries, this zero-server web edition does not store Tencent IMA API keys. Install the open-source dsh-fintax plugin in DeepSeek Harness (DSH) Desktop for 0o600 local credential storage and live Tencent IMA knowledge base search.'),
+            h('div', { className: 'ftx-mono', style: { fontSize: 12, padding: '10px 12px', borderRadius: 4, background: 'var(--ftx-paper)', border: '1px solid var(--ftx-line)', color: 'var(--ftx-ink)' } }, 'dsh plugin --profile desktop add dsh-fintax'),
+          ),
+          h(
+            'section',
+            { className: 'ftx-panel' },
+            h('div', { className: 'ftx-inst-head' }, h('span', null, isZh ? '3. 本地引擎实盘规格' : '3. Local Engine Specs'), h('small', null, 'PURE ESM / ZERO DEPS')),
+            h(
+              'div',
+              { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 12.5, color: 'var(--ftx-mut)' } },
+              h('span', { className: 'ftx-mono', style: { color: 'var(--ftx-ink)', fontWeight: 700 } }, `dsh-fintax v${verText}`),
+              h('span', null, isZh ? `${channelsCount} 通道 + 6 大行银行回单 · ${enginesCount} 确定性算税引擎 · 零外部依赖` : `${channelsCount} channels + domestic bank receipts · ${enginesCount} tax engines · zero deps`),
+            ),
+          ),
+        )
+      }
 
       return h(
         'div',
@@ -3512,7 +3603,7 @@ window.__ModuleLoader__.load({
     // Main workbench shell, dynamic locale subscription, IMA drawer host, and DSH slot registration.
 
 
-    function FinTaxWorkbench({ lang, ctx, surface = 'settings' }) {
+    function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalResetNonce = 0 }) {
       const [activeLang, setActiveLang] = useState(() => lang || getLang(ctx))
       useEffect(() => {
         if (lang) setActiveLang(lang)
@@ -3528,7 +3619,10 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState({ loading: true, configured: false, source: 'none', defaultKbId: '', defaultKbName: '', version: '' })
       const [marketUpdate, setMarketUpdate] = useState(null)
       const [copiedKey, setCopiedKey] = useState('')
+      const [copyErrorMsg, setCopyErrorMsg] = useState('')
       const [calcSeed, setCalcSeed] = useState(null)
+      const [localResetNonce, setLocalResetNonce] = useState(0)
+      const effectiveResetNonce = localResetNonce + (Number(externalResetNonce) || 0)
       const [imaDrawer, setImaDrawer] = useState({ open: false, query: '', nonce: 0 })
       const [startStatus] = useLatestRequest()
       const [startCopy] = useLatestRequest()
@@ -3556,6 +3650,9 @@ window.__ModuleLoader__.load({
       }, [startStatus])
 
       useEffect(() => { refreshStatus() }, [refreshStatus])
+      useEffect(() => {
+        if (externalResetNonce) refreshStatus()
+      }, [externalResetNonce, refreshStatus])
 
       // Passive read-only dsh-market Update API v1 probe (only runs when backend advertises capability; fails silently).
       useEffect(() => {
@@ -3570,15 +3667,28 @@ window.__ModuleLoader__.load({
       useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current) }, [])
 
       const onCopyText = async (key, text) => {
-        if (!navigator.clipboard?.writeText) return
         const request = startCopy()
+        setCopyErrorMsg('')
+        const showCopyFailure = () => {
+          if (!request.isCurrent()) return
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+          setCopiedKey('')
+          setCopyErrorMsg(isZh ? '当前浏览器禁止自动复制，请手动选中文本复制。' : 'Clipboard unavailable — please select and copy manually.')
+          copyTimerRef.current = setTimeout(() => { if (request.isCurrent()) setCopyErrorMsg('') }, 3200)
+        }
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+          showCopyFailure()
+          return
+        }
         try {
           await navigator.clipboard.writeText(text)
           if (!request.isCurrent()) return
           if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
           setCopiedKey(key)
           copyTimerRef.current = setTimeout(() => { if (request.isCurrent()) setCopiedKey('') }, 1800)
-        } catch { /* ignore */ }
+        } catch {
+          showCopyFailure()
+        }
       }
 
       const onSendToChat = useCallback((promptText) => {
@@ -3595,11 +3705,13 @@ window.__ModuleLoader__.load({
         onCopyText('drawer-chat', promptText)
       }, [ctx])
 
-      const credLabel = status.configured
-        ? status.defaultKbId
-          ? `IMA 知识库 · ${t.defaultKbBound}${status.defaultKbName || status.defaultKbId}`
-          : status.source === 'env' ? t.statusReadyEnv : status.source === 'mixed' ? t.statusReadyMixed : t.statusReadyFile
-        : t.statusMissing
+      const credLabel = status.browserStandalone
+        ? (isZh ? '纯浏览器本地离线 · 0 字节上传' : 'Browser Local-First · 0 Bytes Uploaded')
+        : status.configured
+          ? status.defaultKbId
+            ? `IMA 知识库 · ${t.defaultKbBound}${status.defaultKbName || status.defaultKbId}`
+            : status.source === 'env' ? t.statusReadyEnv : status.source === 'mixed' ? t.statusReadyMixed : t.statusReadyFile
+          : t.statusMissing
 
       return h(
         'div',
@@ -3615,7 +3727,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', maxWidth: '100%' } },
               marketUpdate?.hasUpdate && h('span', { className: 'ftx-upd-pill', title: marketUpdate.notes || '' }, `${t.updateAvailable} v${marketUpdate.latestVersion}`),
-              h('div', { className: 'ftx-kb-pill', title: credLabel }, h(Icon, { kind: 'book', size: 15 }), h('span', { className: 'ftx-kb-dot', style: { background: status.configured ? 'var(--ftx-ok)' : 'var(--ftx-orange)' } }), h('span', { className: 'ftx-kb-pill-txt' }, credLabel)),
+              h('div', { className: 'ftx-kb-pill', title: credLabel }, h(Icon, { kind: 'book', size: 15 }), h('span', { className: 'ftx-kb-dot', style: { background: status.configured || status.browserStandalone ? 'var(--ftx-ok)' : 'var(--ftx-orange)' } }), h('span', { className: 'ftx-kb-pill-txt' }, credLabel)),
             ),
           ),
           h(
@@ -3627,10 +3739,11 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: `ftx-tab${tab === 'settings' ? ' is-active' : ''}`, onClick: () => setTab('settings') }, t.tabSettings),
             h('span', { className: 'ftx-local-tag' }, h('i', null), t.localPill),
           ),
-          h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma })),
+          copyErrorMsg && h('div', { className: 'ftx-gap', role: 'status', 'aria-live': 'polite' }, h('i', { className: 'att' }, '!'), h('span', null, copyErrorMsg)),
+          h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma })),
           h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
-          h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', t, isZh, onOpenIma })),
-          h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate })),
+          h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', localResetNonce: effectiveResetNonce, t, isZh, onOpenIma })),
+          h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => setLocalResetNonce((n) => n + 1) })),
           h(ImaQuickDrawer, {
             open: imaDrawer.open,
             initialQuery: imaDrawer.query,
