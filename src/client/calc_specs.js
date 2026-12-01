@@ -10,8 +10,8 @@ export const V9_CALC_SCENARIOS = [
     currency: 'EUR',
     zh: '欧盟低值包裹 €3+€2 与 PID 反推售价',
     en: 'EU Low-Value Parcel (€3+€2 & PID Pricing)',
-    desc: '按欧委会指引测算欧盟 ≤€150 低值包裹 €3/项临时关税（自 2026-07-01 适用）+ €2/项退货不退处理费（自 2026-11-01 适用，IOSS 均不代收），支持 PID 含税抽佣向上取分反推售价（含 €150 复核阻断）及「同篮混装直邮 vs 同篮按项拆包 vs 单税则 SKU 归并 vs 欧盟海外仓」对比。',
-    enDesc: 'Models EU <=EUR 150 parcel EUR 3 per-item temporary duty (from 2026-07-01) + EUR 2 per-item non-refundable handling fee (from 2026-11-01, excluded from IOSS), cent-ceiled PID reverse pricing with EUR 150 re-check, and physical split vs single-HS bundle vs EU warehouse comparison.',
+    desc: '按欧委会指引及欧盟公报 Reg (EU) 2026/2108 & 2026/2152 测算欧盟 ≤€150 低值包裹 €3/项临时关税（自 2026-07-01 适用）+ €2/项退货不退处理费（自 2026-11-01 适用，IOSS 均不代收；超 €150 B2C 远程销售改走常规从价关税但 €2 处理费仍照常适用），支持 PID 含税抽佣向上取分反推售价（含 €150 复核阻断）及「同篮混装直邮 vs 同篮按项拆包 vs 单税则 SKU 归并 vs 欧盟海外仓」对比。',
+    enDesc: 'Models EU <=EUR 150 parcel EUR 3 per-item temporary duty (from 2026-07-01) + EUR 2 per-item non-refundable handling fee (from 2026-11-01, Reg (EU) 2026/2108 & 2026/2152, excluded from IOSS; B2C distance sales over EUR 150 switch to regular ad valorem duty while the EUR 2 handling fee still applies), cent-ceiled PID reverse pricing with EUR 150 re-check, and physical split vs single-HS bundle vs EU warehouse comparison.',
     fields: [
       { key: 'sellingPriceEur', label: '商品含税零售价（EUR）', enLabel: 'VAT-Inclusive Selling Price (EUR)', def: '35.7' },
       { key: 'vatRate', label: '目标国 VAT 税率（如德 0.19 / 法 0.20）', enLabel: 'EU VAT Rate (e.g. 0.19)', def: '0.19' },

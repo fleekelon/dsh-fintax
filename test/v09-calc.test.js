@@ -130,10 +130,40 @@ test('v0.9 引擎 12 eu_low_value_parcel：含税抽佣反推保毛利售价数�
   assert.equal(impossible.minSellingPriceEur, null)
   assert.ok(impossible.warnings.some((w) => w.includes('理论上限')))
 
-  // 不含税价超 €150 触发超阈值预警
+  // 不含税价超 €150 触发超阈值预警（不适用 €3 临时关税而改走常规从价关税，但 €2 处理费仍照常适用）
   const over150 = euLowValueParcel({ sellingPriceEur: 200, vatRate: 0.19 })
   assert.equal(over150.exceeds150Threshold, true)
-  assert.ok(over150.warnings.some((w) => w.includes('€150')))
+  assert.equal(over150.breakdown.customsLevies.tempDutyAppliesAbove150, false)
+  assert.equal(over150.breakdown.customsLevies.handlingFeeAppliesAbove150, true)
+  assert.ok(over150.breakdown.customsLevies.above150RegimeNote.includes('2026/2108') && over150.breakdown.customsLevies.above150RegimeNote.includes('€2'))
+  assert.ok(over150.warnings.some((w) => w.includes('€150') && w.includes('常规从价关税') && w.includes('€2') && w.includes('2026/2108') && w.includes('2026/2152')))
+  assert.ok(over150.policyRefs[0].ref.includes('2026/2108') && over150.policyRefs[0].ref.includes('2026/2152'))
+  assert.ok(over150.policyRefs[0].note.includes('常规从价关税') && over150.policyRefs[0].note.includes('€2'))
+})
+
+test('P0-1 法规与跨 €150 口径回归：反推跨 €150 保留 €2 处理费提示 + 外汇名录登记文号汇发〔2024〕11号', () => {
+  const revOver150 = euLowValueParcel({
+    sellingPriceEur: 120,
+    vatRate: 0.19,
+    hsLineCount: 2,
+    purchaseCostEur: 100,
+    directShippingEur: 10,
+    commissionRate: 0.15,
+    commissionOnVatInclusive: true,
+    returnRate: 0.1,
+    targetMarginRate: 0.36,
+  })
+  assert.equal(revOver150.reversePricingExceeds150Threshold, true)
+  assert.equal(revOver150.breakdown.customsLevies.tempDutyAppliesAbove150, false)
+  assert.equal(revOver150.breakdown.customsLevies.handlingFeeAppliesAbove150, true)
+  assert.ok(revOver150.steps.some((s) => s.includes('2026/2108') && s.includes('2026/2152') && s.includes('€2')))
+  assert.ok(revOver150.warnings.some((w) => w.includes('阻断') && w.includes('常规从价关税') && w.includes('2026/2108') && w.includes('2026/2152') && w.includes('€2')))
+  assert.ok(revOver150.assumptions.some((a) => a.includes('2026/2108') && a.includes('2026/2152') && a.includes('€2')))
+
+  const skillMd = readFileSync(new URL('../skills/fintax-crossborder-check/SKILL.md', import.meta.url), 'utf8')
+  assert.ok(skillMd.includes('汇发〔2024〕11号'), '外汇名录登记文号应更正为 汇发〔2024〕11号')
+  assert.equal(skillMd.includes('汇发〔2024〕12号'), false, '严禁残留错误文号 汇发〔2024〕12号')
+  assert.ok(skillMd.includes('20 万美元') && skillMd.includes('免办名录登记'), '应补充 <20 万美元小微跨境电商免办名录登记提示')
 })
 
 test('v0.9 引擎 13 us_t86_vs_9810_ddp：Type 11 vs 9810 DDP 毛利对比、2027 FBA +$0.19 与 FIOR+CTPAT 红线', () => {

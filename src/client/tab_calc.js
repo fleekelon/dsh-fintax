@@ -88,7 +88,7 @@ function renderV9ResultCards({ code, result, isZh }) {
             'span',
             { style: { fontSize: 11, color: exceeds150 ? 'var(--ftx-orange)' : 'var(--ftx-mut)' } },
             exceeds150
-              ? '反推不含税价已超 €150 门槛，不适用低值包裹'
+              ? '反推不含税价已超 €150 门槛，不适用低值包裹 €3 关税（仍适用 €2 处理费）'
               : (!rp.feasible || minPriceEur === null)
                 ? `理论净利率上限 ${((rp.maxTheoreticalMarginRate || 0) * 100).toFixed(1)}%`
                 : `需调价 +€${increaseNeededEur}`,
