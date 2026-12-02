@@ -1,4 +1,4 @@
-// In-workbench IMA Quick Source Drawer (read-only snippet moat <=160 chars, tag-stripped plain text).
+// In-workbench IMA Citation Drawer (Scheme C: keywords only, read-only snippet moat <=160 chars, tag-stripped plain text).
 
 import { IMA_SNIPPET_MAX_LEN } from './constants.js'
 import { callApi, useLatestRequest } from './api.js'
@@ -74,7 +74,7 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
       })
       if (req.isCurrent()) setPayload(res)
     } catch (e) {
-      if (req.isCurrent()) setErr(e.message || (isZh ? 'IMA 轻检索失败' : 'IMA quick search failed'))
+      if (req.isCurrent()) setErr(e.message || (isZh ? '查询出处失败，请稍后重试' : 'Citation search failed'))
     } finally {
       if (req.isCurrent()) setBusy(false)
     }
@@ -91,6 +91,13 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
     if (q) runSearch(q)
     else setPayload(null)
   }, [open, initialQuery, runSearch, invalidateSearch])
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener?.('keydown', onKey)
+  }, [open, onClose])
 
   if (!open) return null
 
@@ -117,14 +124,14 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
       { className: 'ftx-drawer' },
       h(
         'div',
-        { className: 'ftx-inst-head', style: { borderBottom: '1px solid var(--ftx-line)', paddingBottom: 10 } },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 7 } }, h(Icon, { kind: 'book', size: 16 }), h('span', null, t.imaDrawerTitle)),
-        h('button', { type: 'button', className: 'ftx-btn-sm', onClick: onClose, 'aria-label': t.imaDrawerClose }, h(Icon, { kind: 'close', size: 13 })),
+        { className: 'ftx-card-hd', style: { borderBottom: '1px solid var(--ftx-line-in)', paddingBottom: 10 } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } }, h(Icon, { kind: 'book', size: 16 }), h('h3', { style: { fontSize: 16, fontWeight: 700 } }, t.imaDrawerTitle)),
+        h('button', { type: 'button', className: 'ftx-btn-sm', onClick: onClose, 'aria-label': t.imaDrawerClose }, h(Icon, { kind: 'close', size: 14 }), t.imaDrawerClose),
       ),
-      h('div', { style: { fontSize: 11.5, color: 'var(--ftx-mut)', lineHeight: 1.45 } }, t.imaDrawerSub),
+      h('div', { className: 'ftx-tip', style: { background: 'var(--ftx-info-bg)', borderColor: 'var(--ftx-info-line)', color: 'var(--ftx-info-fg)' } }, h(Icon, { kind: 'globe', size: 15 }), h('span', null, isZh ? '只发关键词，不发账单' : 'Keywords only; statements stay local')),
       h(
         'div',
-        { style: { display: 'flex', gap: 6 } },
+        { style: { display: 'flex', gap: 8 } },
         h('input', {
           type: 'text',
           className: 'ftx-input',
@@ -134,32 +141,32 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
           onChange: (e) => setQuery(e.target.value),
           onKeyDown: (e) => { if (e.key === 'Enter') runSearch(query) },
         }),
-        h('button', { type: 'button', className: 'ftx-btn-sm on', disabled: busy || !query.trim(), onClick: () => runSearch(query) }, busy ? t.imaDrawerSearching : t.imaDrawerSearch),
+        h('button', { type: 'button', className: 'ftx-btn-pri', style: { height: 34, padding: '0 12px' }, disabled: busy || !query.trim(), onClick: () => runSearch(query) }, busy ? t.imaDrawerSearching : t.imaDrawerSearch),
       ),
       h(
         'div',
-        { style: { display: 'flex', flexWrap: 'wrap', gap: 5 } },
+        { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
         ...quickChips.map((chip) =>
-          h('button', { key: chip, type: 'button', className: 'ftx-btn-sm', style: { fontSize: 11, padding: '2px 7px' }, onClick: () => { setQuery(chip); runSearch(chip) } }, chip),
+          h('button', { key: chip, type: 'button', className: 'ftx-btn-sm', onClick: () => { setQuery(chip); runSearch(chip) } }, chip),
         ),
       ),
-      err && h('div', { className: 'ftx-gap' }, h('i', { className: 'att' }, '!'), h('span', null, err)),
+      err && h('div', { className: 'ftx-notice' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, err))),
       unconfigured
         ? h(
             'div',
-            { className: 'ftx-panel', style: { padding: '14px 16px', gap: 10 } },
-            h('div', { style: { fontSize: 12.5, lineHeight: 1.55, color: 'var(--ftx-ink)' } }, payload?.message || t.imaDrawerUnconfigured),
-            h('button', { type: 'button', className: 'ftx-act pri', style: { height: 36 }, onClick: () => { onClose(); onGoSettings() } }, t.imaDrawerGoSettings),
+            { className: 'ftx-card', style: { gap: 10 } },
+            h('div', { style: { fontSize: 14, color: 'var(--ftx-ink)' } }, payload?.message || t.imaDrawerUnconfigured),
+            h('button', { type: 'button', className: 'ftx-btn-pri', onClick: () => { onClose(); onGoSettings() } }, t.imaDrawerGoSettings),
           )
         : busy
-          ? h('div', { style: { fontSize: 12.5, color: 'var(--ftx-mut)', padding: '12px 2px' } }, t.imaDrawerSearching)
+          ? h('div', { style: { fontSize: 13, color: 'var(--ftx-mut)', padding: '10px 2px' } }, t.imaDrawerSearching)
           : payload && hits.length === 0
-            ? h('div', { style: { fontSize: 12.5, color: 'var(--ftx-mut)', padding: '10px 2px', lineHeight: 1.5 } }, sanitizeImaDisplayText(payload.message) || t.imaDrawerEmpty)
+            ? h('div', { style: { fontSize: 13, color: 'var(--ftx-mut)', padding: '10px 2px' } }, sanitizeImaDisplayText(payload.message) || t.imaDrawerEmpty)
             : h(
                 'div',
-                { style: { display: 'flex', flexDirection: 'column', gap: 9 } },
+                { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
                 payload?.usedFallback && Array.isArray(payload.fallbackTerms) && payload.fallbackTerms.length > 0 &&
-                  h('div', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `短词回退检索：${payload.fallbackTerms.join(' / ')}`),
+                  h('div', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `已自动缩短关键词：${payload.fallbackTerms.join('、')}`),
                 ...hits.map((hit, idx) => {
                   const titleText = sanitizeImaDisplayText(hit.title) || (isZh ? '未命名文档' : 'Untitled')
                   const folderText = sanitizeImaDisplayText(hit.folderPath || '')
@@ -169,21 +176,26 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
                   return h(
                     'article',
                     { key: `ima-hit-${idx}`, className: 'ftx-drawer-hit' },
-                    h('div', { style: { fontWeight: 700, fontSize: 13, lineHeight: 1.4 } }, titleText),
-                    folderText && h('div', { className: 'ftx-mono', style: { fontSize: 11, color: 'var(--ftx-mut)' } }, folderText),
-                    h('div', { className: 'ftx-drawer-snippet', style: { fontSize: 12, lineHeight: 1.5, color: 'var(--ftx-ink)' } }, snippetText),
+                    h('div', { style: { fontWeight: 600, fontSize: 14, lineHeight: 1.45 } }, titleText),
+                    folderText && h('div', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, folderText),
+                    h('div', { className: 'ftx-drawer-snippet', style: { fontSize: 13, lineHeight: 1.6, color: 'var(--ftx-ink)' } }, snippetText),
                     h(
                       'div',
-                      { style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2, alignItems: 'center' } },
+                      { style: { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4, alignItems: 'center' } },
                       h('button', { type: 'button', className: 'ftx-btn-sm', onClick: () => onCopyText(copyKey, prompt) }, copiedKey === copyKey ? t.copied : t.imaDrawerCopyAsk),
                       typeof onSendToChat === 'function' &&
-                        h('button', { type: 'button', className: 'ftx-btn-sm on', onClick: () => { onSendToChat(prompt); onClose() } }, t.imaDrawerAskInChat),
+                        h(
+                          'button',
+                          { type: 'button', className: 'ftx-btn-sm on', onClick: () => { onSendToChat(prompt); onClose() } },
+                          t.imaDrawerAskInChat,
+                          h('span', { className: 'ftx-badge net', style: { marginLeft: 4 } }, t.netTag),
+                        ),
                     ),
                   )
                 }),
               ),
       payload?.disclaimer &&
-        h('div', { style: { marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--ftx-line)', fontSize: 11, color: 'var(--ftx-mut)', lineHeight: 1.45 } }, sanitizeImaDisplayText(payload.disclaimer)),
+        h('div', { style: { marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--ftx-line-in)', fontSize: 12, color: 'var(--ftx-mut)' } }, sanitizeImaDisplayText(payload.disclaimer)),
     ),
   )
 }

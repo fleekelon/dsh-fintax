@@ -7,8 +7,9 @@ import { runInNewContext } from 'node:vm'
 import { calculateCrossborder } from '../lib/calc_crossborder.js'
 
 const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-const demoButton = '用示例看一张核对单'
-const htmlButton = '导出老板版 HTML 核对单'
+const demoButton = '用示例试试'
+const exportMenuButton = '导出核对单'
+const htmlButton = '老板版核对单'
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status })
 
@@ -29,6 +30,14 @@ function* tree(node) {
 
 function byText(node, type, text) {
   return [...tree(node)].find((el) => el.type === type && el.children.includes(text))
+}
+
+function byAria(node, label) {
+  return [...tree(node)].find((el) => el.props['aria-label'] === label)
+}
+
+function byTextDeep(node, type, text) {
+  return [...tree(node)].find((el) => el.type === type && JSON.stringify(el.children).includes(text))
 }
 
 // Exercise component callbacks through the normal Host slots, independent of a browser installation.
@@ -166,15 +175,17 @@ test('client drops a stale demo after newer import failure and locks exports', a
   })
   t.after(() => ui.unmount())
   await byText(ui.radar(), 'button', demoButton).props.onClick()
-  assert.equal(byText(ui.radar(), 'button', htmlButton).props.disabled, false)
+  assert.equal(byText(ui.radar(), 'button', exportMenuButton).props.disabled, false)
+  byAria(ui.radar(), '查看已识别文件').props.onClick()
   const stale = byText(ui.radar(), 'button', demoButton).props.onClick()
   importFiles(ui.radar, [{ name: 'ordinary.csv', size: 3 }])
   await flush()
   oldDemo.resolve(response(batchResult()))
   await stale
+  byText(ui.radar(), 'button', '详情').props.onClick()
   const current = ui.radar()
-  assert.ok(byText(current, 'span', '无法识别文件表头'))
-  assert.equal(byText(current, 'button', htmlButton).props.disabled, true)
+  assert.ok(byText(current, 'div', '无法识别文件表头'))
+  assert.equal(byText(current, 'button', exportMenuButton), undefined)
   assert.equal(byText(current, 'button', '归档'), undefined)
   assert.equal([...tree(current)].some((el) => el.props.className === 'ftx-risk-row'), false)
 })
@@ -188,11 +199,12 @@ test('client rejects over-limit selections before encoding and pages even large 
   assert.equal(ui.counts().reads, 0)
   await byText(ui.radar(), 'button', demoButton).props.onClick()
   const rows = () => [...tree(ui.radar())].filter((el) => el.props.className === 'ftx-risk-row')
-  assert.equal(rows().length, 12)
+  assert.equal(rows().length, 5)
   byText(ui.radar(), 'button', '下一页').props.onClick()
-  assert.equal(rows().length, 12)
-  assert.equal(rows()[0].props.title, 'private-counterparty-12')
-  await byText(rows()[0], 'button', '查 IMA SOP').props.onClick()
+  assert.equal(rows().length, 5)
+  assert.equal(rows()[0].props.title, 'private-counterparty-5')
+  byText(rows()[0], 'button', '怎么处理').props.onClick()
+  await byText(ui.radar(), 'button', '复制提问去对话').props.onClick()
   assert.match(copied[0], /Stripe.*拒付/)
   assert.doesNotMatch(copied[0], /private-|101\.95/)
 })
@@ -213,7 +225,7 @@ test('client identifies a conflicting worksheet without displaying untrusted dia
   const list = component.type(component.props)
   assert.ok(byText(list, 'li', '第 1 份账单 / ZIP 条目 3 / 工作表 2 · 候选格式冲突（Stripe、Payoneer） · 待核行 4'))
   assert.doesNotMatch(JSON.stringify(list), /private/)
-  assert.equal(byText(page, 'button', htmlButton).props.disabled, true)
+  assert.equal(byText(page, 'button', exportMenuButton).props.disabled, true)
 })
 
 test('client starts with blank FX, explicitly confirms the rate and requests reports on demand', async (t) => {
@@ -234,14 +246,16 @@ test('client starts with blank FX, explicitly confirms the rate and requests rep
   assert.equal(requests[0].reportFormat, 'data')
   assert.deepEqual(requests[0].fxRates, {})
   assert.equal(requests[0].fxConfirmed, false)
+  byAria(ui.radar(), '设置汇率').props.onClick()
   const editFx = byText(ui.radar(), 'label', 'NZD 折人民币汇率').children[1]
   assert.equal(editFx.props.value, '')
   editFx.props.onChange({ target: { value: '4.12345' } })
-  assert.equal(byText(ui.radar(), 'button', htmlButton).props.disabled, true)
-  await byText(ui.radar(), 'button', '确认汇率并复算').props.onClick()
+  assert.equal(byText(ui.radar(), 'button', exportMenuButton).props.disabled, true)
+  await byText(ui.radar(), 'button', '确认汇率并重算').props.onClick()
   assert.equal(requests[1].fxRates.NZD, '4.12345')
   assert.equal(requests[1].fxConfirmed, true)
-  await byText(ui.radar(), 'button', htmlButton).props.onClick()
+  byText(ui.radar(), 'button', exportMenuButton).props.onClick()
+  await byTextDeep(ui.radar(), 'button', htmlButton).props.onClick()
   assert.equal(requests[2].reportFormat, 'html')
   assert.equal(requests[2].fxRates.NZD, '4.12345')
 })
@@ -281,16 +295,17 @@ test('switching entity and calculator scenario drops old request completions', a
   ui.radar()
   await flush()
   assert.equal([...tree(ui.radar())].some((el) => el.type.name === 'DialGauge'), false)
+  byAria(ui.radar(), '设置主体').props.onClick()
   entity().props.onChange({ target: { value: 'Alpha' } })
   entity().props.onChange({ target: { value: 'Beta' } })
   ui.radar()
   await flush()
   oldHistory.resolve(history(1))
   await flush()
-  assert.ok(byText(ui.radar(), 'span', '滚动监控（2 份归档）'))
+  assert.ok(byText(ui.radar(), 'h2', '登记线提醒（2 份归档）'))
   assert.equal(requests.filter((path) => path.endsWith('entity=Beta')).length, 1)
 
-  const pending = byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  const pending = byText(ui.calc(), 'button', '立即计算').props.onClick()
   const nextScene = byText(ui.calc(), 'span', '500 万一般纳税人临界拐点')
   const nav = [...tree(ui.calc())].find((el) => el.props.className === 'ftx-nav-btn' && el.children[0].children[0] === nextScene.children[0])
   nav.props.onClick()
@@ -313,7 +328,7 @@ test('clearing stored FX preserves a newer draft while the settings write is pen
   t.after(() => ui.unmount())
   ui.radar()
   await flush()
-  byText(ui.radar(), 'button', '汇率与申报额 ▼').props.onClick()
+  byAria(ui.radar(), '设置汇率').props.onClick()
   const usd = () => byText(ui.radar(), 'label', 'USD 折人民币汇率').children[1]
   assert.equal(usd().props.value, '7.5')
   const reset = byText(ui.radar(), 'button', '清除保存的汇率').props.onClick()
@@ -349,6 +364,7 @@ test('archive replacement requires choosing an exact snapshot and retries only i
   t.after(() => ui.unmount())
   importFiles(ui.radar, [{ name: 'ordinary.csv', size: 1 }])
   await flush()
+  byAria(ui.radar(), '设置主体').props.onClick()
   await byText(ui.radar(), 'button', '归档').props.onClick()
   const replace = () => byText(ui.radar(), 'button', '覆盖替换原档')
   const choose = () => [...tree(ui.radar())].find((el) => el.props['aria-label'] === '选择要覆盖的归档')
@@ -502,6 +518,7 @@ test('build-client.mjs --check passes deterministically and bundle preserves dar
   assert.match(source, /body\[data-ds-dark-theme\] \.ftx-root/)
   assert.match(source, /@container ftx/)
   assert.doesNotMatch(source, /CTPAT-certified|--profile default/)
+  assert.doesNotMatch(source, /--ftx-mono|--ftx-disp|\.ftx-screw|DialGauge|STANDBY/)
 })
 
 test('demo:v9 renders Stage 3 5-key panel isolated from candidate matches and cache export falls back on 404', async (t) => {
@@ -546,23 +563,26 @@ test('demo:v9 renders Stage 3 5-key panel isolated from candidate matches and ca
     return response({})
   })
   t.after(() => ui.unmount())
-  const v9Btn = byText(ui.radar(), 'button', '体验 v0.9 完整三段资金链（含银行回单）')
+  const v9Btn = byText(ui.radar(), 'button', demoButton)
   assert.ok(v9Btn)
   await v9Btn.props.onClick()
   const parseCall = calls.find((c) => c.path.endsWith('/parse'))
   assert.equal(parseCall.body.demo, 'v9')
+  byTextDeep(ui.radar(), 'button', '三段资金链核对').props.onClick()
   const view = ui.radar()
   const txt = JSON.stringify(view)
   assert.match(txt, /法定 5 键已核销实收 CNY/)
   assert.match(txt, /参考级待确认回单（不计入法定 5 键已核销/)
   assert.ok([...tree(view)].some((el) => el.props['data-testid'] === 'stage3-candidates'))
   // First HTML export hits /parse/export with cacheToken
-  await byText(view, 'button', htmlButton).props.onClick()
+  byText(view, 'button', exportMenuButton).props.onClick()
+  await byTextDeep(ui.radar(), 'button', htmlButton).props.onClick()
   const cachedCall = calls.find((c) => c.path.endsWith('/parse/export'))
   assert.equal(cachedCall.body.cacheToken, 'a'.repeat(32))
   assert.equal(cachedCall.body.format, 'html')
   // Second HTML export gets 404 CACHE_EXPIRED and seamlessly falls back to /parse with reportFormat: 'html'
-  await byText(ui.radar(), 'button', htmlButton).props.onClick()
+  byText(ui.radar(), 'button', exportMenuButton).props.onClick()
+  await byTextDeep(ui.radar(), 'button', htmlButton).props.onClick()
   const fallbackParse = calls.filter((c) => c.path.endsWith('/parse')).at(-1)
   assert.equal(fallbackParse.body.reportFormat, 'html')
 })
@@ -596,9 +616,10 @@ test('Stage 3 panel stays pending without bank receipts and hides empty Stage 3 
   })
   t.after(() => ui.unmount())
   await byText(ui.radar(), 'button', demoButton).props.onClick()
+  byTextDeep(ui.radar(), 'button', '三段资金链核对').props.onClick()
   const view = ui.radar()
   const txt = JSON.stringify(view)
-  assert.match(txt, /银行实收 待核回单/)
+  assert.match(txt, /银行实收 待补回单/)
   assert.doesNotMatch(txt, /法定 5 键银行实收 ¥0/)
   assert.equal([...tree(view)].some((el) => el.props.className === 'ftx-stage3-panel'), false)
 })
@@ -626,7 +647,7 @@ test('calculator registers all 14 engines and aligns 1:1 with real lib/calc_cros
   const euBtn = navBtns.find((el) => JSON.stringify(el).includes('欧盟低值包裹'))
   assert.ok(euBtn)
   euBtn.props.onClick()
-  await byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  await byText(ui.calc(), 'button', '立即计算').props.onClick()
   assert.equal(calcRequests[0].scenario, 'eu_low_value_parcel')
   const euRendered = JSON.stringify(ui.calc())
   assert.doesNotMatch(euRendered, /€—/)
@@ -640,15 +661,15 @@ test('calculator registers all 14 engines and aligns 1:1 with real lib/calc_cros
   assert.ok(usBtn)
   assert.ok(navBtns.some((el) => JSON.stringify(el).includes('50 万 FBA 有票+无票混合采购拆单')))
   usBtn.props.onClick()
-  await byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  await byText(ui.calc(), 'button', '立即计算').props.onClick()
   assert.equal(calcRequests[1].scenario, 'us_t86_vs_9810_ddp')
   const usRendered = JSON.stringify(ui.calc())
   assert.doesNotMatch(usRendered, /\$—/)
   assert.match(usRendered, /单件关税 \$\d/)
   assert.match(usRendered, /单件利差 \$/)
   assert.match(usRendered, /2027-01-05.*CTPAT-validated/)
-  assert.match(usRendered, /P0: ACE ACH Hold/)
-  assert.match(usRendered, /就地查 IMA 出处/)
+  assert.match(usRendered, /P0：ACE ACH Hold/)
+  assert.match(usRendered, /查出处/)
 })
 
 test('annual tab loads Q1-Q4 & 3-jurisdiction cards, handles 409 reassign force confirm, and exports/imports backup', async (t) => {
@@ -708,7 +729,7 @@ test('annual tab loads Q1-Q4 & 3-jurisdiction cards, handles 409 reassign force 
   })
   t.after(() => ui.unmount())
   // Switch to Annual tab
-  byText(ui.renderRoot(), 'button', '年度汇算与归档').props.onClick()
+  byText(ui.renderRoot(), 'button', '年度汇总与归档').props.onClick()
   ui.annual()
   await flush()
   const annualView = ui.annual()
@@ -719,7 +740,8 @@ test('annual tab loads Q1-Q4 & 3-jurisdiction cards, handles 409 reassign force 
   assert.match(serialized, /欧盟 · DAC7/)
   assert.match(serialized, /IRS 1099-K/)
   // Export annual HTML
-  await byText(annualView, 'button', '导出年度老板版 HTML').props.onClick()
+  byText(annualView, 'button', '导出年度核对单').props.onClick()
+  await byTextDeep(ui.annual(), 'button', '导出年度老板版核对单').props.onClick()
   assert.equal(annualExports.length, 1)
   // Reassign unclaimed snapshot with 409 conflict -> explicit force: true confirmation
   byText(ui.annual(), 'button', '认领 / 重分配').props.onClick()
@@ -732,7 +754,7 @@ test('annual tab loads Q1-Q4 & 3-jurisdiction cards, handles 409 reassign force 
   await forceBtn.props.onClick()
   assert.equal(reassignPayloads[1].force, true)
   // Export & import backup JSON
-  await byText(ui.annual(), 'button', '一键导出备份 (.json)').props.onClick()
+  await byText(ui.annual(), 'button', '导出备份 (.json)').props.onClick()
   const modeSelect = [...tree(ui.annual())].find((el) => el.props['aria-label'] === '备份导入模式')
   modeSelect.props.onChange({ target: { value: 'merge_overwrite' } })
   const importInput = [...tree(ui.annual())].find((el) => el.props['aria-label'] === '选择备份文件')
@@ -767,7 +789,8 @@ test('IMA quick drawer enforces <=160 char snippet moat, strips HTML without dou
   t.after(() => ui.unmount())
   await byText(ui.radar(), 'button', demoButton).props.onClick()
   const row = [...tree(ui.radar())].find((el) => el.props.className === 'ftx-risk-row')
-  byText(row, 'button', '就地查 IMA 出处').props.onClick()
+  byTextDeep(row, 'button', '查出处').props.onClick()
+  byText(ui.radar(), 'button', '知道了，继续查出处').props.onClick()
   ui.drawer()
   await flush()
   assert.equal(imaCalls[0].query, 'Stripe 拒付')
@@ -792,7 +815,7 @@ test('IMA quick drawer enforces <=160 char snippet moat, strips HTML without dou
   mode = 'unconfigured'
   await byText(ui.drawer(), 'button', '检索出处').props.onClick()
   await flush()
-  assert.ok(byText(ui.drawer(), 'button', '前往设置页配置 IMA'))
+  assert.ok(byText(ui.drawer(), 'button', '前往知识库与设置'))
 })
 
 test('DSH 0.2.2/0.2.3 keeps conversation.input.dock clean (never mounted), dsh-market probe is passive, and live zh/en switch updates UI', async (t) => {
@@ -832,13 +855,13 @@ test('DSH 0.2.2/0.2.3 keeps conversation.input.dock clean (never mounted), dsh-m
   ui23.renderRoot()
   await flush()
   const zhRoot = JSON.stringify(ui23.renderRoot())
-  assert.match(zhRoot, /发现新版本 v0\.9\.5/)
-  assert.match(zhRoot, /14 大确定性算税/)
+  assert.match(zhRoot, /有新版本 v0\.9\.5/)
+  assert.match(zhRoot, /确定性算税/)
 
   // Dynamic zh -> en host language switch
   ui23.setHostLang('en')
   const enRoot = JSON.stringify(ui23.renderRoot())
-  assert.match(enRoot, /14 Tax Calculators/)
+  assert.match(enRoot, /Tax Calculators/)
   assert.match(enRoot, /Annual & Archives/)
   assert.match(enRoot, /Update available v0\.9\.5/)
 })
@@ -920,13 +943,13 @@ test('Round-2 client regressions: tab re-activation refreshes history, tariffPro
   ui.radar()
   await flush()
   const initialCount = historyFetchCount
-  byText(ui.renderRoot(), 'button', '年度汇算与归档').props.onClick()
+  byText(ui.renderRoot(), 'button', '年度汇总与归档').props.onClick()
   ui.annual()
   ui.radar()
   await flush()
   assert.match(JSON.stringify(ui.annual()), /一月老待认领店/, '>20 份归档时第 25 条年初待认领快照绝不可被截断隐藏')
   const afterAnnualCount = historyFetchCount
-  byText(ui.renderRoot(), 'button', '账单离线排雷').props.onClick()
+  byText(ui.renderRoot(), 'button', '账单体检').props.onClick()
   ui.radar()
   await flush()
   assert.ok(historyFetchCount > afterAnnualCount && afterAnnualCount >= initialCount)
@@ -934,6 +957,7 @@ test('Round-2 client regressions: tab re-activation refreshes history, tariffPro
   // 2) Same-name claimed entity guard in Tab 1 blocks silent merge until entityKey selected, and 409 REVISION_CONFLICT shows distinct text
   importFiles(ui.radar, [{ name: 'a.csv', size: 1 }])
   await flush()
+  byAria(ui.radar(), '设置主体').props.onClick()
   const entInput = [...tree(ui.radar())].find((el) => el.type === 'input' && el.props.placeholder === '公司主体(防串账)')
   entInput.props.onChange({ target: { value: '深圳同名科技' } })
   assert.ok([...tree(ui.radar())].some((el) => el.props['data-testid'] === 'entity-key-guard'))
@@ -947,13 +971,13 @@ test('Round-2 client regressions: tab re-activation refreshes history, tariffPro
   // 3) us_t86_vs_9810_ddp defaults tariffProgram to '' (never sends 'IEEPA' unchosen)
   const navBtns = [...tree(ui.calc())].filter((el) => el.props.className?.includes('ftx-nav-btn'))
   navBtns.find((el) => JSON.stringify(el).includes('美线 Type 11 vs 9810 DDP')).props.onClick()
-  await byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  await byText(ui.calc(), 'button', '立即计算').props.onClick()
   assert.equal(calcBodies[0].params.tariffProgram, undefined)
 
   // 4) eu_low_value_parcel math-infeasible target margin renders '目标净利率不可达', never '€0（超 €150）'
   calcMode = 'eu_infeasible'
   navBtns.find((el) => JSON.stringify(el).includes('欧盟低值包裹')).props.onClick()
-  await byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  await byText(ui.calc(), 'button', '立即计算').props.onClick()
   const euTxt = JSON.stringify(ui.calc())
   assert.match(euTxt, /同篮拆包 €-2\.33/)
   assert.match(euTxt, /单税则SKU €6\.67/)
@@ -962,7 +986,8 @@ test('Round-2 client regressions: tab re-activation refreshes history, tariffPro
 
   // 5) IMA drawer strips <br/> & //domain.tld while preserving /EU/2026 and UTF-16 well-formedness
   const row = [...tree(ui.radar())].find((el) => el.props.className === 'ftx-risk-row')
-  byText(row, 'button', '就地查 IMA 出处').props.onClick()
+  byTextDeep(row, 'button', '查出处').props.onClick()
+  byText(ui.radar(), 'button', '知道了，继续查出处').props.onClick()
   ui.drawer()
   await flush()
   const dTree = ui.drawer()
@@ -971,4 +996,76 @@ test('Round-2 client regressions: tab re-activation refreshes history, tariffPro
   assert.doesNotMatch(snip, /<br\/>|leak\.example\.com/)
   assert.match(JSON.stringify(dTree), /\/EU\/2026/)
   assert.doesNotMatch(JSON.stringify(dTree), /evil\.example\.org/)
+})
+
+test('Scheme C P0/P1 invariants: verbatim engine wording, no hardcoded DEMO_FX on real uploads, demo fxConfirmed, category-only titles, 0-archive neutral grid', async (t) => {
+  const parseBodies = []
+  const ui = workbenchEx((path, init) => {
+    if (path.endsWith('/history')) return response({ history: [] })
+    if (path.endsWith('/status')) return response({ version: '0.9.1' })
+    if (path.endsWith('/parse')) {
+      const body = JSON.parse(init.body)
+      parseBodies.push(body)
+      if (body.demo) {
+        return response({
+          summaries: [{
+            platform: 'LianLian', role: 'settlement_wallet', period: '2026-11', currency: 'USD', rawRowCount: 4,
+            anomalies: [
+              { severity: 'P2-关注', category: 'LianLian 结汇实收与牌价折算存在汇兑差额', amount: '-50.00', detail: '回到原表定位对应单号行，排查是否存在未映射新费用列、跨月在途放款或手续费差额' },
+              { severity: 'P0-阻断', category: 'LianLian 提现至个人私户（公私混收高危）', amount: '2000.00', detail: '严禁计入对公回单核销。' },
+            ],
+          }],
+          consolidated: { ready: true, totals: { grossCny: 427210, refundCny: 14360, netSalesCny: 412850, feesCny: 99084, subsidyCny: 2154, payoutCny: 315920 } },
+          fxConfirmationNeeded: !body.fxConfirmed,
+          elapsedMs: 120,
+        })
+      }
+      return response({
+        summaries: [{
+          platform: 'Stripe', role: 'sales', period: '2026-11', currency: 'USD', rawRowCount: 2,
+          anomalies: [{ severity: 'P0-阻断', category: '拒付', amount: '100.00', detail: '严禁跳过红线阻断核查。' }],
+        }],
+        consolidated: body.fxConfirmed
+          ? { ready: true, totals: { grossCny: 735, refundCny: 0, netSalesCny: 735, feesCny: 0, subsidyCny: 0, payoutCny: 735 } }
+          : { ready: false, missingCurrencies: ['USD'] },
+        fxConfirmationNeeded: !body.fxConfirmed,
+        elapsedMs: 50,
+      })
+    }
+    return response({})
+  })
+  t.after(() => ui.unmount())
+
+  // 1) Demo sends fxConfirmed=true, does not stall, labels 示例汇率, keeps category title exact, shows -¥50 (not -¥359), and 0-archive grid is neutral gray (no 缺)
+  await byText(ui.radar(), 'button', demoButton).props.onClick()
+  assert.equal(parseBodies[0].fxConfirmed, true)
+  const demoView = ui.radar()
+  const demoTxt = JSON.stringify(demoView)
+  assert.match(demoTxt, /示例汇率/)
+  assert.match(demoTxt, /还有 1 件要先处理/)
+  assert.match(demoTxt, /结汇实收与牌价折算存在汇兑差额/)
+  assert.doesNotMatch(demoTxt, /有对公结汇还没匹配到银行回单/)
+  assert.match(demoTxt, /-¥50/)
+  assert.doesNotMatch(demoTxt, /-¥359/)
+  assert.match(demoTxt, /严禁计入对公回单核销/)
+  assert.match(demoTxt, /尚未归档/)
+  assert.equal([...tree(demoView)].some((el) => el.props.className?.includes('ftx-m-cell miss')), false)
+
+  // 2) Real upload with unconfirmed FX locks export, preserves engine 严禁/红线/阻断 verbatim, shows USD 100 (never hardcoded 7.18 -> ¥718), and uses confirmed 7.35 -> ¥735 after confirm
+  importFiles(ui.radar, [{ name: 'real-us.csv', size: 10 }])
+  await flush()
+  assert.equal(parseBodies[1].fxConfirmed, false)
+  const unconfView = ui.radar()
+  const unconfTxt = JSON.stringify(unconfView)
+  assert.equal(byText(unconfView, 'button', exportMenuButton).props.disabled, true)
+  assert.match(unconfTxt, /严禁跳过红线阻断核查/)
+  assert.match(unconfTxt, /USD 100/)
+  assert.doesNotMatch(unconfTxt, /¥718/)
+  byAria(ui.radar(), '设置汇率').props.onClick()
+  const usdIn = byText(ui.radar(), 'label', 'USD 折人民币汇率').children[1]
+  usdIn.props.onChange({ target: { value: '7.35' } })
+  await byText(ui.radar(), 'button', '确认汇率并重算').props.onClick()
+  const confTxt = JSON.stringify(ui.radar())
+  assert.match(confTxt, /¥735/)
+  assert.doesNotMatch(confTxt, /¥718/)
 })

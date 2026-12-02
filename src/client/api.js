@@ -144,7 +144,28 @@ export function numericFxRates(draft) {
 }
 
 export function money(value) {
-  return value == null ? '待核' : `¥${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+  return value == null ? '—' : `¥${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+}
+
+export function getNextFilingDeadline(preferredDate) {
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const parseIso = (str) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || '').trim())
+    if (!m) return null
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  let target = parseIso(preferredDate)
+  if (!target || target < today) {
+    const thisJan31 = new Date(now.getFullYear(), 0, 31)
+    target = today <= thisJan31 ? thisJan31 : new Date(now.getFullYear() + 1, 0, 31)
+  }
+  const y = target.getFullYear()
+  const mo = String(target.getMonth() + 1).padStart(2, '0')
+  const dy = String(target.getDate()).padStart(2, '0')
+  const daysLeft = Math.max(0, Math.round((target - today) / 86400000))
+  return { dateStr: `${y}-${mo}-${dy}`, daysLeft }
 }
 
 export function downloadText(content, filename, mime) {

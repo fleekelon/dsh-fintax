@@ -1,4 +1,4 @@
-// Main workbench shell, dynamic locale subscription, IMA drawer host, and DSH slot registration.
+// Main workbench shell (Scheme C), dynamic locale subscription, IMA drawer host, and DSH slot registration.
 
 import { CLIENT_VERSION, NS, PANEL_ID, inject } from './constants.js'
 import { COPY, getLang, subscribeLang } from './i18n.js'
@@ -62,7 +62,6 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalReset
     if (externalResetNonce) refreshStatus()
   }, [externalResetNonce, refreshStatus])
 
-  // Passive read-only dsh-market Update API v1 probe (only runs when backend advertises capability; fails silently).
   useEffect(() => {
     if (!status?.capabilities?.dshMarketUpdateV1) return
     const req = startUpdateProbe()
@@ -81,7 +80,7 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalReset
       if (!request.isCurrent()) return
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       setCopiedKey('')
-      setCopyErrorMsg(isZh ? '当前浏览器禁止自动复制，请手动选中文本复制。' : 'Clipboard unavailable — please select and copy manually.')
+      setCopyErrorMsg(isZh ? '当前浏览器不允许自动复制，请手动选中文本复制。' : 'Clipboard unavailable — please select and copy manually.')
       copyTimerRef.current = setTimeout(() => { if (request.isCurrent()) setCopyErrorMsg('') }, 3200)
     }
     if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
@@ -113,42 +112,66 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalReset
     onCopyText('drawer-chat', promptText)
   }, [ctx])
 
-  const credLabel = status.browserStandalone
-    ? (isZh ? '纯浏览器本地离线 · 0 字节上传' : 'Browser Local-First · 0 Bytes Uploaded')
-    : status.configured
-      ? status.defaultKbId
-        ? `IMA 知识库 · ${t.defaultKbBound}${status.defaultKbName || status.defaultKbId}`
-        : status.source === 'env' ? t.statusReadyEnv : status.source === 'mixed' ? t.statusReadyMixed : t.statusReadyFile
-      : t.statusMissing
+  const imaTitle = status.configured
+    ? (status.defaultKbId ? `${t.defaultKbBound}${status.defaultKbName || status.defaultKbId}` : t.statusReadyFile)
+    : t.statusMissing
+  const verLabel = `v${status.version || CLIENT_VERSION}`
 
   return h(
     'div',
     { className: 'ftx-host-wrap' },
     h(
       'div',
-      { className: 'ftx-root', style: { maxWidth: surface === 'sidebar' ? 'min(100%, 1220px)' : 'min(100%, 900px)', width: '100%', margin: surface === 'sidebar' ? '0 auto' : 0, padding: surface === 'sidebar' ? '16px 20px 22px' : '14px 16px 24px', display: 'flex', flexDirection: 'column', gap: 13, minHeight: surface === 'sidebar' ? '100%' : 'auto' } },
+      {
+        className: 'ftx-root',
+        style: {
+          maxWidth: surface === 'sidebar' ? 'min(100%, 1160px)' : 'min(100%, 920px)',
+          width: '100%',
+          margin: surface === 'sidebar' ? '0 auto' : 0,
+          padding: surface === 'sidebar' ? '18px 20px 26px' : '16px 18px 24px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+          minHeight: surface === 'sidebar' ? '100%' : 'auto',
+        },
+      },
       h(
         'header',
         { className: 'ftx-top' },
-        h('h1', { className: 'ftx-h1' }, t.title, h('span', null, `· ${t.subtitle}${status.version ? ` v${status.version}` : ''}`)),
+        h('h1', { className: 'ftx-h1' }, t.title, h('span', null, verLabel)),
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', maxWidth: '100%' } },
-          marketUpdate?.hasUpdate && h('span', { className: 'ftx-upd-pill', title: marketUpdate.notes || '' }, `${t.updateAvailable} v${marketUpdate.latestVersion}`),
-          h('div', { className: 'ftx-kb-pill', title: credLabel }, h(Icon, { kind: 'book', size: 15 }), h('span', { className: 'ftx-kb-dot', style: { background: status.configured || status.browserStandalone ? 'var(--ftx-ok)' : 'var(--ftx-orange)' } }), h('span', { className: 'ftx-kb-pill-txt' }, credLabel)),
+          !status.browserStandalone &&
+            h(
+              'span',
+              { className: 'ftx-pill', title: imaTitle },
+              h('i', { className: 'ftx-dot', style: { background: status.configured ? 'var(--ftx-ok-bar)' : 'var(--ftx-weak)' } }),
+              h('span', { className: 'ftx-pill-txt' }, status.configured ? t.imaConnected : t.imaUnset),
+            ),
+          h(
+            'span',
+            { className: 'ftx-pill', title: isZh ? '原始账单留在本机内存计算，不上传' : 'Statements stay local in memory' },
+            h('i', { className: 'ftx-dot' }),
+            h('span', { className: 'ftx-pill-txt' }, status.browserStandalone ? (isZh ? '本地离线（纯浏览器）' : 'Local Offline (Browser)') : t.localPill),
+          ),
         ),
       ),
       h(
-        'div',
-        { className: 'ftx-tabs' },
-        h('button', { type: 'button', className: `ftx-tab${tab === 'radar' ? ' is-active' : ''}`, onClick: () => setTab('radar') }, t.tabRadar),
-        h('button', { type: 'button', className: `ftx-tab${tab === 'calc' ? ' is-active' : ''}`, onClick: () => setTab('calc') }, t.tabCalc),
-        h('button', { type: 'button', className: `ftx-tab${tab === 'annual' ? ' is-active' : ''}`, onClick: () => setTab('annual') }, t.tabAnnual),
-        h('button', { type: 'button', className: `ftx-tab${tab === 'settings' ? ' is-active' : ''}`, onClick: () => setTab('settings') }, t.tabSettings),
-        h('span', { className: 'ftx-local-tag' }, h('i', null), t.localPill),
+        'nav',
+        { className: 'ftx-tabs', role: 'tablist', 'aria-label': t.title },
+        h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'radar', className: `ftx-tab${tab === 'radar' ? ' is-active' : ''}`, onClick: () => setTab('radar') }, t.tabRadar),
+        h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'calc', className: `ftx-tab${tab === 'calc' ? ' is-active' : ''}`, onClick: () => setTab('calc') }, t.tabCalc),
+        h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'annual', className: `ftx-tab${tab === 'annual' ? ' is-active' : ''}`, onClick: () => setTab('annual') }, t.tabAnnual),
+        h(
+          'button',
+          { type: 'button', role: 'tab', 'aria-selected': tab === 'settings', className: `ftx-tab${tab === 'settings' ? ' is-active' : ''}`, onClick: () => setTab('settings'), title: marketUpdate?.hasUpdate ? `${t.updateAvailable} v${marketUpdate.latestVersion}` : '' },
+          t.tabSettings,
+          marketUpdate?.hasUpdate && h('span', { className: 'ftx-badge net', style: { marginLeft: 4 } }, `${t.updateAvailable} v${marketUpdate.latestVersion}`),
+        ),
       ),
-      copyErrorMsg && h('div', { className: 'ftx-gap', role: 'status', 'aria-live': 'polite' }, h('i', { className: 'att' }, '!'), h('span', null, copyErrorMsg)),
-      h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma })),
+      copyErrorMsg && h('div', { className: 'ftx-notice', role: 'status', 'aria-live': 'polite' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, copyErrorMsg))),
+      h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, isZh, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual: () => setTab('annual') })),
       h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
       h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', localResetNonce: effectiveResetNonce, t, isZh, onOpenIma })),
       h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => setLocalResetNonce((n) => n + 1) })),
@@ -164,12 +187,6 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalReset
         copiedKey,
         onSendToChat,
       }),
-      h(
-        'footer',
-        { style: { marginTop: 'auto', paddingTop: 10, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 11, color: 'var(--ftx-mut)' } },
-        h('span', null, '本地离线初筛 · 结果供人工核查'),
-        h('span', { className: 'ftx-mono', style: { letterSpacing: '0.8px' } }, `DSH / FINTAX${status.version ? ` ${status.version}` : ''}`),
-      ),
     ),
   )
 }

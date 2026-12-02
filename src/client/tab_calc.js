@@ -1,7 +1,8 @@
-// Tab 2: 14 deterministic tax calculators (incl. EU EUR 3+2 parcel, US Type11 vs 9810 DDP, FBA mixed split).
+// Tab 2: 14 Deterministic Tax Calculators (Scheme C: searchable sidebar, verified badge, expandable formula & policy refs).
 
 import { CALC_SCENARIOS, buildInitialValues, fieldApplies } from './calc_specs.js'
 import { callApi, useLatestRequest } from './api.js'
+import { ConfidenceBadge, Icon } from './components.js'
 
 function toFiniteOrNull(v) {
   if (v === null || v === undefined || v === '') return null
@@ -26,9 +27,7 @@ function renderV9ResultCards({ code, result, isZh }) {
     const rawMinCeil = toFiniteOrNull(rp?.minSellingPriceCeilEur)
     const minPriceEur = rawMinMain !== null && rawMinCeil !== null
       ? Math.max(rawMinMain, rawMinCeil)
-      : rawMinMain !== null
-        ? rawMinMain
-        : rawMinCeil
+      : rawMinMain !== null ? rawMinMain : rawMinCeil
     const currentPriceEur = toFiniteOrNull(b.inputs?.sellingPriceEur ?? b.revenueAndTax?.sellingPriceEur ?? result.sellingPriceEur ?? result.inputs?.sellingPriceEur)
     const rawIncCeil = toFiniteOrNull(rp?.priceIncreaseNeededCeilEur)
     const increaseNeededEur = rawIncCeil !== null
@@ -45,39 +44,34 @@ function renderV9ResultCards({ code, result, isZh }) {
       h(
         'div',
         { className: 'ftx-chain-cell' },
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '混装直邮税费（€3×N + €2×N）' : 'Mixed Direct Levy'),
-        h('b', { className: 'ftx-mono', style: { fontSize: 16, color: 'var(--ftx-orange)' } }, `€${levyTotal}`),
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, `净利 €${mixedProfit} · 退货沉没 €${sunkFee}（€3自2026-07-01/€2自2026-11-01）`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '混装直邮税费（€3×N + €2×N）' : 'Mixed Direct Levy'),
+        h('b', { className: 'ftx-num', style: { fontSize: 17, color: 'var(--ftx-ink)' } }, `€${levyTotal}`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `净利 €${mixedProfit}，退货沉没 €${sunkFee}（€3自2026-07-01/€2自2026-11-01）`),
       ),
       h(
         'div',
         { className: 'ftx-chain-cell ok' },
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '同篮按项拆包 vs 单税则SKU归并 / 海外仓' : 'Physical Split vs Single-HS / Warehouse'),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '同篮按项拆包 vs 单税则SKU归并 / 海外仓' : 'Physical Split vs Single-HS / Warehouse'),
         h(
           'b',
-          { className: 'ftx-mono', style: { fontSize: 15.5 } },
+          { className: 'ftx-num', style: { fontSize: 16 } },
           wh?.configured
             ? `海外仓 €${wh.netProfitEur}`
             : splitByHs?.netProfitEur != null
               ? `同篮拆包 €${splitByHs.netProfitEur} ｜ 单税则SKU €${singleHs.netProfitEur ?? '—'}`
               : `单税则SKU €${singleHs.netProfitEur ?? '—'}`,
         ),
-        h(
-          'span',
-          { style: { fontSize: 11, color: 'var(--ftx-mut)' } },
-          wh?.breakevenTotalLogisticsVsMixedEur != null
-            ? `海外仓盈亏平衡履约线 €${wh.breakevenTotalLogisticsVsMixedEur}/单（物理拆包多付运费不省税）`
-            : '',
-        ),
+        wh?.breakevenTotalLogisticsVsMixedEur != null &&
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `海外仓盈亏平衡履约线 €${wh.breakevenTotalLogisticsVsMixedEur}/单（物理拆包多付运费不省税）`),
       ),
       rp &&
         h(
           'div',
-          { className: `ftx-chain-cell${rpFeasibleUnderRegime ? '' : ' danger'}` },
-          h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '含税抽佣保毛利反推最低价' : 'Reverse Min Selling Price'),
+          { className: `ftx-chain-cell${rpFeasibleUnderRegime ? '' : ' warn'}` },
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '含税抽佣保毛利反推最低价' : 'Reverse Min Selling Price'),
           h(
             'b',
-            { className: 'ftx-mono', style: { fontSize: 16 } },
+            { className: 'ftx-num', style: { fontSize: 17 } },
             exceeds150
               ? (displayOver150Eur !== null ? `€${displayOver150Eur}（超 €150）` : '超 €150 不可行')
               : (!rp.feasible || minPriceEur === null)
@@ -86,7 +80,7 @@ function renderV9ResultCards({ code, result, isZh }) {
           ),
           h(
             'span',
-            { style: { fontSize: 11, color: exceeds150 ? 'var(--ftx-orange)' : 'var(--ftx-mut)' } },
+            { style: { fontSize: 12, color: exceeds150 ? 'var(--ftx-p1-fg)' : 'var(--ftx-mut)' } },
             exceeds150
               ? '反推不含税价已超 €150 门槛，不适用低值包裹 €3 关税（仍适用 €2 处理费）'
               : (!rp.feasible || minPriceEur === null)
@@ -107,40 +101,44 @@ function renderV9ResultCards({ code, result, isZh }) {
     const afterHike = result.ddpProfitAfter2027FbaHikeUsd ?? result.breakdown?.warehouse9810Ddp?.profitAfter2027FbaHikeUsd
     return h(
       'div',
-      { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+      { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
       h(
         'div',
         { className: 'ftx-calc-compare' },
         h(
           'div',
-          { className: `ftx-chain-cell${type11Ineligible ? ' danger' : ''}` },
-          h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? 'Type 11 直邮单件净利' : 'Type 11 Direct Net/Unit'),
-          h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, type11Ineligible ? (isZh ? '不适用 Type 11' : 'Ineligible') : `$${t11Profit}`),
-          h('span', { style: { fontSize: 11, color: type11Ineligible ? 'var(--ftx-orange)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}` : `Duty $${t11Duty}/unit`)),
+          { className: `ftx-chain-cell${type11Ineligible ? ' warn' : ''}` },
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? 'Type 11 直邮单件净利' : 'Type 11 Direct Net/Unit'),
+          h('b', { className: 'ftx-num', style: { fontSize: 17 } }, type11Ineligible ? (isZh ? '不适用 Type 11' : 'Ineligible') : `$${t11Profit}`),
+          h('span', { style: { fontSize: 12, color: type11Ineligible ? 'var(--ftx-p1-fg)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}` : `Duty $${t11Duty}/unit`)),
         ),
         h(
           'div',
           { className: 'ftx-chain-cell ok' },
-          h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '9810 海外仓 DDP 单件净利' : '9810 Warehouse DDP Net/Unit'),
-          h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, `$${ddpProfit}`),
-          h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `单件利差 $${unitDiff}${afterHike != null ? ` · 2027 FBA+$0.19后 $${afterHike}` : ''}` : `Spread $${unitDiff}${afterHike != null ? ` · Post-2027 FBA +$0.19: $${afterHike}` : ''}`),
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '9810 海外仓 DDP 单件净利' : '9810 Warehouse DDP Net/Unit'),
+          h('b', { className: 'ftx-num', style: { fontSize: 17 } }, `$${ddpProfit}`),
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `单件利差 $${unitDiff}${afterHike != null ? `，2027 FBA+$0.19 后 $${afterHike}` : ''}` : `Spread $${unitDiff}${afterHike != null ? `, Post-2027 FBA +$0.19: $${afterHike}` : ''}`),
         ),
         ieepa &&
           h(
             'div',
             { className: `ftx-chain-cell${achHold ? ' danger' : ''}` },
-            h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? 'IEEPA/CAPE 核定退税 & ACE ACH' : 'IEEPA/CAPE Refund & ACE ACH'),
-            h('b', { className: 'ftx-mono', style: { fontSize: 16, color: achHold ? 'var(--ftx-orange)' : 'var(--ftx-ink)' } }, `$${result.ieepaEligibleRefundUsd ?? ieepa.eligibleRefundUsd ?? 0}`),
-            h('span', { style: { fontSize: 11, color: achHold ? 'var(--ftx-orange)' : 'var(--ftx-mut)', fontWeight: achHold ? 700 : 400 } }, achHold ? (isZh ? 'P0: ACE ACH Hold 阻断退税' : 'P0: ACE ACH Hold blocks refund') : (ieepa.status || (isZh ? '窗口已校验' : 'Window verified'))),
+            h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? 'IEEPA/CAPE 核定退税与 ACE ACH' : 'IEEPA/CAPE Refund & ACE ACH'),
+            h('b', { className: 'ftx-num', style: { fontSize: 17, color: achHold ? 'var(--ftx-p0-fg)' : 'var(--ftx-ink)' } }, `$${result.ieepaEligibleRefundUsd ?? ieepa.eligibleRefundUsd ?? 0}`),
+            h('span', { style: { fontSize: 12, color: achHold ? 'var(--ftx-p0-fg)' : 'var(--ftx-mut)', fontWeight: achHold ? 600 : 400 } }, achHold ? (isZh ? '先处理 · P0：ACE ACH Hold 暂缓退税' : 'P0: ACE ACH Hold pauses refund') : (ieepa.status || (isZh ? '窗口已校验' : 'Window verified'))),
           ),
       ),
       h(
         'div',
-        { className: 'ftx-gap', style: { fontSize: 11.8, padding: '7px 10px' } },
-        h('i', { className: 'att' }, '!'),
-        h('span', null, isZh
-          ? '2027-01-05 美线红线：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
-          : '2027-01-05 US Redline: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).'),
+        { className: 'ftx-notice' },
+        h(
+          'div',
+          { className: 'ftx-notice-row' },
+          h(Icon, { kind: 'alert', size: 16 }),
+          h('span', null, isZh
+            ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
+            : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).'),
+        ),
       ),
     )
   }
@@ -150,24 +148,24 @@ function renderV9ResultCards({ code, result, isZh }) {
       { className: 'ftx-calc-compare' },
       h(
         'div',
-        { className: 'ftx-chain-cell danger' },
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '方案 A · 硬混一票（A1 视同内销 / A2 不退）' : 'Plan A · Mixed Single Entry (Deemed Domestic / No Rebate)'),
-        h('b', { className: 'ftx-mono', style: { fontSize: 16, color: 'var(--ftx-orange)' } }, `¥${Number(result.mixedDeemedNetProfitCny ?? 0).toLocaleString()}`),
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `免税不退对照 ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}` : `Exempt baseline ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}`),
+        { className: 'ftx-chain-cell warn' },
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '方案 A：混报一票（A1 视同内销 / A2 不退）' : 'Plan A: Mixed Entry'),
+        h('b', { className: 'ftx-num', style: { fontSize: 17, color: 'var(--ftx-p1-fg)' } }, `¥${Number(result.mixedDeemedNetProfitCny ?? 0).toLocaleString()}`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `免税不退对照 ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}` : `Exempt baseline ¥${Number(result.mixedNoRefundNetProfitCny ?? 0).toLocaleString()}`),
       ),
       h(
         'div',
         { className: `ftx-chain-cell${result.recommendedPlan === 'split_0110_and_no_invoice' ? ' ok' : ''}` },
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `方案 B · 0110 退税 + ${result.splitNoInvoiceMode || '9810'} 拆单` : `Plan B · 0110 Rebate + ${result.splitNoInvoiceMode || '9810'} Split`),
-        h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, `¥${Number(result.splitNetProfitCny ?? 0).toLocaleString()}`),
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `较硬混多保住 ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()}` : `Saves ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()} vs mixed`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `方案 B：0110 退税 + ${result.splitNoInvoiceMode || '9810'} 拆单` : `Plan B: 0110 + ${result.splitNoInvoiceMode || '9810'} Split`),
+        h('b', { className: 'ftx-num', style: { fontSize: 17 } }, `¥${Number(result.splitNetProfitCny ?? 0).toLocaleString()}`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `较混报多留存 ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()}` : `Saves ¥${Number(result.gainVsMixedDeemedVatCny ?? 0).toLocaleString()} vs mixed`),
       ),
       h(
         'div',
         { className: `ftx-chain-cell${result.recommendedPlan === 'all_invoiced_0110' ? ' ok' : ''}` },
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? '方案 C · 加点补票全走 0110' : 'Plan C · Markup Invoice All-0110'),
-        h('b', { className: 'ftx-mono', style: { fontSize: 16 } }, `¥${Number(result.allInvoiced0110NetProfitCny ?? 0).toLocaleString()}`),
-        h('span', { style: { fontSize: 11, color: 'var(--ftx-mut)' } }, isZh ? `临界加点率 g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%` : `Breakeven markup g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '方案 C：加点补票全走 0110' : 'Plan C: Markup All-0110'),
+        h('b', { className: 'ftx-num', style: { fontSize: 17 } }, `¥${Number(result.allInvoiced0110NetProfitCny ?? 0).toLocaleString()}`),
+        h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `临界加点率 g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%` : `Breakeven markup g* = ${result.noInvoiceBreakevenMarkupPct ?? '—'}%`),
       ),
     )
   }
@@ -176,12 +174,15 @@ function renderV9ResultCards({ code, result, isZh }) {
 
 export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma }) {
   const [activeCode, setActiveCode] = useState(CALC_SCENARIOS[0].code)
+  const [searchTerm, setSearchTerm] = useState('')
   const [forms, setForms] = useState(() => {
     const init = {}
     for (const sc of CALC_SCENARIOS) init[sc.code] = buildInitialValues(sc)
     return init
   })
   const [showAdv, setShowAdv] = useState(false)
+  const [showSteps, setShowSteps] = useState(false)
+  const [seededFromAudit, setSeededFromAudit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [result, setResult] = useState(null)
@@ -204,9 +205,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
 
   const runCalc = useCallback(async (targetSc, targetVals) => {
     const request = startCalculation()
-    setBusy(true)
-    setErr('')
-    setResult(null)
+    setBusy(true); setErr(''); setResult(null)
     try {
       const params = {}
       for (const f of [...(targetSc.fields || []), ...(targetSc.advancedFields || [])]) {
@@ -223,7 +222,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
       const res = await callApi('/calc', { method: 'POST', signal: request.signal, body: JSON.stringify({ scenario: targetSc.code, params }) })
       if (request.isCurrent()) setResult(res.result)
     } catch (e) {
-      if (request.isCurrent()) setErr(e.message || '试算失败')
+      if (request.isCurrent()) setErr(e.message || '计算失败，请检查输入数值')
     } finally {
       if (request.isCurrent()) setBusy(false)
     }
@@ -236,10 +235,9 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
     const merged = { ...buildInitialValues(targetSc), ...(calcSeed.values || {}) }
     setActiveCode(targetSc.code)
     setForms((prev) => ({ ...prev, [targetSc.code]: merged }))
+    setSeededFromAudit(Object.keys(calcSeed.values || {}).length > 0)
     invalidateCalculation()
-    setResult(null)
-    setErr('')
-    setBusy(false)
+    setResult(null); setErr(''); setBusy(false)
     const hasAdvOverride = (targetSc.advancedFields || []).some(
       (f) => calcSeed.values?.[f.key] !== undefined && String(calcSeed.values[f.key]) !== '' && String(calcSeed.values[f.key]) !== '0',
     )
@@ -252,7 +250,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
       return h('select', { value: String(vals[f.key] ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, h('option', { value: '' }, t.unverified), h('option', { value: 'true' }, isZh ? '是' : 'Yes'), h('option', { value: 'false' }, isZh ? '否' : 'No'))
     }
     if (f.type === 'bool') {
-      return h('select', { value: vals[f.key] ? 'true' : 'false', onChange: (e) => setField(f.key, e.target.value === 'true'), className: 'ftx-input' }, h('option', { value: 'true' }, isZh ? '是 (True)' : 'Yes (True)'), h('option', { value: 'false' }, isZh ? '否 (False)' : 'No (False)'))
+      return h('select', { value: vals[f.key] ? 'true' : 'false', onChange: (e) => setField(f.key, e.target.value === 'true'), className: 'ftx-input' }, h('option', { value: 'true' }, isZh ? '是' : 'Yes'), h('option', { value: 'false' }, isZh ? '否' : 'No'))
     }
     if (f.type === 'select') {
       return h('select', { value: String(vals[f.key] ?? f.def ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, ...(f.options || []).map((opt) => h('option', { key: opt.value, value: opt.value }, opt.label)))
@@ -266,118 +264,157 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
   const formatHeadline = (r) => {
     if (!r) return ''
     if (r.summaryLine) return r.summaryLine
-    if (r.taxRefund !== undefined) return `应退增值税 ${r.taxRefund} 元｜征退差转成本 ${r.nonRefundableToCost} 元`
-    if (r.afterTax !== undefined) return `应纳个税 ${r.taxPayable} 元（实际税负 ${r.effectiveRate}）｜税后到手 ${r.afterTax} 元`
-    if (r.taxAmount !== undefined) return `不含税额 ${r.netAmount} 元｜税额 ${r.taxAmount} 元｜价税合计 ${r.grossAmount} 元`
+    if (r.taxRefund !== undefined) return `应退增值税 ${r.taxRefund} 元，征退差转成本 ${r.nonRefundableToCost} 元`
+    if (r.afterTax !== undefined) return `应纳个税 ${r.taxPayable} 元（实际税负 ${r.effectiveRate}），税后到手 ${r.afterTax} 元`
+    if (r.taxAmount !== undefined) return `不含税额 ${r.netAmount} 元，税额 ${r.taxAmount} 元，价税合计 ${r.grossAmount} 元`
     if (r.taxPayable !== undefined) return `应纳税额 ${r.taxPayable} 元（综合税负 ${r.effectiveRate || r.effectiveRateOnRevenue || '—'}）`
     return r.scenario || ''
   }
   const refText = (item) => (typeof item === 'string' ? item : item?.ref || '')
   const headline = formatHeadline(result)
   const aiPrompt = result
-    ? `我已用财税工作台本地引擎完成【${result.scenario}】精算（结论：${headline}）。请结合我的 IMA 财税知识库核对相关现行政策文号（${(result.policyRefs || []).map(refText).filter(Boolean).join('、')}）及实操注意事项。`
+    ? `我已用财税工作台本地引擎完成【${result.scenario}】计算（结论：${headline}）。请结合我的 IMA 财税知识库核对相关现行政策文号（${(result.policyRefs || []).map(refText).filter(Boolean).join('、')}）及实操注意事项。`
     : ''
   const imaQuery = (result?.imaKeywords || sc.imaKeywords || [sc.zh]).slice(0, 3).join(' ')
 
   const groups = [
-    { key: 'audit', label: isZh ? '01 · 对账与红线监控' : '01 · Reconcile & Thresholds' },
-    { key: 'crossborder', label: isZh ? '02 · 跨境关税与低值包裹' : '02 · Cross-Border Tariffs' },
-    { key: 'export', label: isZh ? '03 · 出口退税与拆单退运' : '03 · Export Rebate & Split' },
-    { key: 'general', label: isZh ? '04 · 个税与基础计税' : '04 · IIT & Core Tax' },
+    { key: 'audit', label: isZh ? '对账与登记线测算' : 'Reconcile & Thresholds' },
+    { key: 'crossborder', label: isZh ? '跨境关税与低值包裹' : 'Cross-Border Tariffs' },
+    { key: 'export', label: isZh ? '出口退税与拆单退运' : 'Export Rebate & Split' },
+    { key: 'general', label: isZh ? '个税与基础计税' : 'IIT & Core Tax' },
   ]
+  const q = searchTerm.trim().toLowerCase()
 
   return h(
     'div',
-    { style: { display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'flex-start' } },
+    { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
     h(
       'div',
-      { className: 'ftx-panel', style: { flex: '1 1 235px', minWidth: 0, maxWidth: '100%', padding: '12px 10px', gap: 10 } },
-      ...groups.map((grp) => {
-        const list = CALC_SCENARIOS.filter((x) => x.group === grp.key)
-        return h(
-          'div',
-          { key: grp.key, style: { display: 'flex', flexDirection: 'column', gap: 3 } },
-          h('div', { className: 'ftx-mono', style: { fontSize: 10.5, fontWeight: 700, color: 'var(--ftx-mut)', padding: '2px 10px 4px', letterSpacing: '0.04em' } }, grp.label),
-          ...list.map((item) => {
-            const on = item.code === sc.code
-            return h(
-              'button',
-              { key: item.code, type: 'button', className: `ftx-nav-btn${on ? ' is-active' : ''}`, onClick: () => { if (!on) { resetCalculation(); setActiveCode(item.code); setShowAdv(false) } } },
-              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, isZh ? item.zh : item.en),
-              item.isNew && h('span', { className: 'ftx-sev p0', style: { width: 'auto', padding: '0 5px', height: 17, fontSize: 9.5 } }, 'NEW'),
-            )
-          }),
-        )
-      }),
+      { className: 'ftx-scope' },
+      h(
+        'div',
+        { className: 'ftx-scope-fields' },
+        h('span', { className: 'ftx-chip', style: { cursor: 'default' } }, h('small', null, isZh ? '当前引擎' : 'Engine'), h('span', null, isZh ? sc.zh : sc.en)),
+        h('span', { className: 'ftx-chip', style: { cursor: 'default' } }, h('small', null, isZh ? '口径' : 'Mode'), h('span', null, isZh ? '本机确定性计算' : 'Local deterministic')),
+      ),
     ),
     h(
       'div',
-      { style: { flex: '999 1 360px', minWidth: 0, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 16 } },
+      { style: { display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-start' } },
+      h(
+        'aside',
+        { className: 'ftx-card', style: { flex: '1 1 284px', minWidth: 0, maxWidth: '100%', padding: 12, gap: 10 } },
+        h('input', {
+          type: 'search',
+          className: 'ftx-input',
+          value: searchTerm,
+          placeholder: isZh ? '搜索 14 项算法，如欧盟、拆单…' : 'Search 14 calculators…',
+          'aria-label': isZh ? '搜索算税算法' : 'Search calculators',
+          onChange: (e) => setSearchTerm(e.target.value),
+        }),
+        ...groups.map((grp) => {
+          const list = CALC_SCENARIOS.filter((x) => x.group === grp.key && (!q || `${x.zh} ${x.en} ${x.desc || ''}`.toLowerCase().includes(q)))
+          if (!list.length) return null
+          return h(
+            'div',
+            { key: grp.key, style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, color: 'var(--ftx-mut)', padding: '4px 10px 2px' } }, grp.label),
+            ...list.map((item) => {
+              const on = item.code === sc.code
+              return h(
+                'button',
+                { key: item.code, type: 'button', className: `ftx-nav-btn${on ? ' is-active' : ''}`, title: isZh ? item.zh : item.en, onClick: () => { if (!on) { resetCalculation(); setActiveCode(item.code); setShowAdv(false); setSeededFromAudit(false) } } },
+                h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }, isZh ? item.zh : item.en),
+                item.isNew && h('span', { className: 'ftx-badge net', style: { fontSize: 11, padding: '0 6px', flexShrink: 0 } }, isZh ? '新' : 'New'),
+              )
+            }),
+          )
+        }),
+      ),
       h(
         'div',
-        { className: 'ftx-panel' },
+        { style: { flex: '999 1 360px', minWidth: 0, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 14 } },
         h(
-          'div',
-          { className: 'ftx-inst-head' },
-          h('span', { style: { fontSize: 16.5 } }, isZh ? sc.zh : sc.en),
-          h('small', null, sc.currency ? `${sc.currency} / 0 TOKEN` : '0 TOKEN / LOCAL'),
-        ),
-        h('div', { style: { fontSize: 12.5, color: 'var(--ftx-mut)', lineHeight: 1.5, marginTop: -6 } }, (!isZh && sc.enDesc) ? sc.enDesc : (sc.desc || t.fourLayers)),
-        h(
-          'div',
-          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))', gap: 12 } },
-          ...sc.fields.filter((f) => fieldApplies(f, vals)).map((f) => h('div', { key: f.key, style: { display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 } }, h('label', { style: { fontSize: 11.8, fontWeight: 650, color: 'var(--ftx-mut)' } }, (!isZh && f.enLabel) ? f.enLabel : f.label), renderFieldControl(f))),
-        ),
-        (sc.advancedFields || []).length > 0 &&
+          'section',
+          { className: 'ftx-card' },
           h(
             'div',
-            { style: { display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--ftx-line)', paddingTop: 10 } },
-            h('button', { type: 'button', className: 'ftx-btn-sm', style: { alignSelf: 'flex-start' }, onClick: () => setShowAdv(!showAdv) }, showAdv ? (isZh ? '收起高级口径参数 ▲' : 'Hide Advanced Parameters ▲') : (isZh ? `展开高级口径参数（${sc.advancedFields.length} 项）▼` : `Show Advanced Parameters (${sc.advancedFields.length}) ▼`)),
-            showAdv &&
-              h(
-                'div',
-                { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))', gap: 12 } },
-                ...sc.advancedFields.filter((f) => fieldApplies(f, vals)).map((f) => h('div', { key: f.key, style: { display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 } }, h('label', { style: { fontSize: 11.8, fontWeight: 650, color: 'var(--ftx-mut)' } }, (!isZh && f.enLabel) ? f.enLabel : f.label), renderFieldControl(f))),
-              ),
+            { className: 'ftx-card-hd' },
+            h('h2', { style: { fontSize: 16 } }, isZh ? sc.zh : sc.en),
+            h(ConfidenceBadge, { kind: 'sure', isZh }),
           ),
+          seededFromAudit && h('div', { className: 'ftx-tip' }, h('i', { className: 'ftx-dot' }), '已从「账单体检」带入本次汇总数字，修改参数后点击重新计算。'),
+          h('div', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, (!isZh && sc.enDesc) ? sc.enDesc : (sc.desc || t.fourLayers)),
+          h(
+            'div',
+            { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))', gap: 12, alignItems: 'stretch' } },
+            ...sc.fields.filter((f) => fieldApplies(f, vals)).map((f) => h('div', { key: f.key, style: { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 5, minWidth: 0 } }, h('label', { style: { fontSize: 13, fontWeight: 500, color: 'var(--ftx-mut)' } }, (!isZh && f.enLabel) ? f.enLabel : f.label), renderFieldControl(f))),
+          ),
+          (sc.advancedFields || []).length > 0 &&
+            h(
+              'div',
+              { style: { display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--ftx-line-in)', paddingTop: 10 } },
+              h('button', { type: 'button', className: 'ftx-link', style: { alignSelf: 'flex-start' }, onClick: () => setShowAdv(!showAdv) }, showAdv ? (isZh ? '收起高级参数' : 'Hide advanced parameters') : (isZh ? `展开高级参数（${sc.advancedFields.length} 项）` : `Show advanced parameters (${sc.advancedFields.length})`), h(Icon, { kind: 'chevDown', size: 14 })),
+              showAdv &&
+                h(
+                  'div',
+                  { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))', gap: 12, alignItems: 'stretch' } },
+                  ...sc.advancedFields.filter((f) => fieldApplies(f, vals)).map((f) => h('div', { key: f.key, style: { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 5, minWidth: 0 } }, h('label', { style: { fontSize: 13, fontWeight: 500, color: 'var(--ftx-mut)' } }, (!isZh && f.enLabel) ? f.enLabel : f.label), renderFieldControl(f))),
+                ),
+            ),
         h(
           'div',
           { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
-          h('button', { type: 'button', className: 'ftx-act pri', style: { height: 40, padding: '0 20px' }, disabled: busy, onClick: () => runCalc(sc, vals) }, busy ? (isZh ? '计算中…' : 'Calculating…') : (isZh ? '立即代码精算（0 Token）' : 'Run Deterministic Calc (0 Token)')),
-          result && h('button', { type: 'button', className: 'ftx-act', style: { height: 40 }, onClick: () => onCopyText('calc-ai', aiPrompt) }, copiedKey === 'calc-ai' ? t.copied : (isZh ? '复制结果去查 IMA 原文' : 'Copy Result for IMA Lookup')),
-          result && typeof onOpenIma === 'function' && h('button', { type: 'button', className: 'ftx-act', style: { height: 40 }, onClick: () => onOpenIma(imaQuery) }, t.imaQuickBtn),
+          h('button', { type: 'button', className: 'ftx-btn-pri', disabled: busy, onClick: () => runCalc(sc, vals) }, busy ? (isZh ? '计算中…' : 'Calculating…') : (isZh ? '立即计算' : 'Calculate')),
+          result && h('button', { type: 'button', className: 'ftx-btn-sec', onClick: () => onCopyText('calc-ai', aiPrompt) }, copiedKey === 'calc-ai' ? t.copied : (isZh ? '复制结果去对话' : 'Copy result')),
+          result && typeof onOpenIma === 'function' &&
+            h('button', { type: 'button', className: 'ftx-btn-sec', onClick: () => onOpenIma(imaQuery) }, t.imaQuickBtn, h('span', { className: 'ftx-badge net', style: { marginLeft: 4 } }, t.netTag)),
         ),
-        err && h('div', { className: 'ftx-gap' }, h('i', { className: 'att' }, '!'), h('span', null, err)),
+        err && h('div', { className: 'ftx-notice' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, err))),
       ),
       result &&
         h(
-          'div',
-          { className: 'ftx-panel', style: { gap: 12 } },
+          'section',
+          { className: 'ftx-card' },
           h(
             'div',
-            { className: `ftx-lcd${result.eligible === false || result.exceeded === true ? ' warn' : ''}`, style: { margin: 0 } },
-            h('div', { className: 'ftx-lcd-lbl' }, h('span', null, isZh ? '确定性引擎精算结论' : 'Deterministic Engine Result'), h('span', { className: 'ftx-mono', style: { fontSize: 10 } }, sc.code.toUpperCase())),
-            h('div', { style: { fontSize: 17.5, fontWeight: 700, lineHeight: 1.45, color: 'var(--ftx-lcd-ink)', marginTop: 4 } }, headline),
+            { className: 'ftx-card-hd' },
+            h('h2', null, isZh ? '计算结果' : 'Result'),
+            h(ConfidenceBadge, { kind: 'sure', isZh }),
           ),
+          h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
           renderV9ResultCards({ code: sc.code, result, isZh }),
           h(
             'div',
-            { style: { display: 'flex', flexDirection: 'column', gap: 7, fontSize: 12.8, lineHeight: 1.6 } },
-            ...(result.steps || []).map((st, i) => h('div', { key: i, style: { display: 'flex', gap: 9, alignItems: 'flex-start' } }, h('span', { className: 'ftx-sev', style: { flexShrink: 0 } }, String(i + 1).padStart(2, '0')), h('span', null, st))),
+            { style: { borderTop: '1px solid var(--ftx-line-in)', paddingTop: 10 } },
+            h('button', { type: 'button', className: 'ftx-link', onClick: () => setShowSteps((v) => !v) }, showSteps ? (isZh ? '收起计算过程与依据' : 'Hide formula & policy refs') : (isZh ? '怎么算的（展开公式与依据）' : 'How it was calculated'), h(Icon, { kind: 'chevDown', size: 14 })),
           ),
-          (result.warnings || []).length > 0 &&
+          showSteps &&
             h(
               'div',
-              { className: 'ftx-gap', style: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 } },
-              ...result.warnings.map((w, i) => h('div', { key: i, style: { fontSize: 12.5, fontWeight: 650, lineHeight: 1.5 } }, `⚠ ${w}`)),
-            ),
-          (result.policyRefs || []).length > 0 &&
-            h(
-              'div',
-              { style: { display: 'flex', flexWrap: 'wrap', gap: 6, borderTop: '1px solid var(--ftx-line)', paddingTop: 10 } },
-              ...result.policyRefs.map((item, i) => h('span', { key: i, title: item?.note || '', className: 'ftx-kb-pill', style: { padding: '3px 9px', fontSize: 11.5 } }, refText(item))),
+              { style: { display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 } },
+              ...(result.steps || []).map((st, i) => h('div', { key: i, style: { display: 'flex', gap: 8, alignItems: 'flex-start' } }, h('span', { className: 'ftx-sev ftx-num' }, String(i + 1)), h('span', null, st))),
+              (result.warnings || []).length > 0 &&
+                h(
+                  'div',
+                  { className: 'ftx-notice' },
+                  ...result.warnings.map((w, i) => h('div', { key: i, className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, w))),
+                ),
+              (result.policyRefs || []).length > 0 &&
+                h(
+                  'div',
+                  { style: { display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 4 } },
+                  ...result.policyRefs.map((item, i) => h('span', { key: i, title: item?.note || '', className: 'ftx-pill' }, refText(item))),
+                ),
             ),
         ),
+      ),
+    ),
+    h(
+      'div',
+      { className: 'ftx-foot' },
+      h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h('i', { className: 'ftx-dot' }), isZh ? '本机确定性计算 · 参数不出本机' : 'Local deterministic engine · offline'),
+      h('span', { className: 'ftx-num' }, isZh ? '结果供人工核查' : 'For manual verification'),
     ),
   )
 }

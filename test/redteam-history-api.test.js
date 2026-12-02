@@ -717,21 +717,24 @@ test('红队 Track C-5B/5C/5D/5E：404 回退存新 token、dsh-market 空 {} �
   t.after(() => ui.unmount())
 
   // 1) Tab 1: 404 回退重解析后保存新 cacheToken，下一次导出直接命中 /parse/export 且携带新 token 'bbbb...'
-  await ui.byText(ui.radar(), 'button', '用示例看一张核对单').props.onClick()
-  await ui.byText(ui.radar(), 'button', '导出老板版 HTML 核对单').props.onClick() // 首次 404 -> 回退 /parse 拿到 'b'.repeat(32)
-  await ui.byText(ui.radar(), 'button', '导出 Markdown (.md)').props.onClick() // 第二次应直接带新 token 命中 /parse/export！
+  const byTextDeep = (node, type, text) => [...ui.walk(node)].find((el) => el.type === type && JSON.stringify(el.children).includes(text))
+  await ui.byText(ui.radar(), 'button', '用示例试试').props.onClick()
+  ui.byText(ui.radar(), 'button', '导出核对单').props.onClick()
+  await byTextDeep(ui.radar(), 'button', '老板版核对单').props.onClick() // 首次 404 -> 回退 /parse 拿到 'b'.repeat(32)
+  ui.byText(ui.radar(), 'button', '导出核对单').props.onClick()
+  await byTextDeep(ui.radar(), 'button', 'Markdown 报告').props.onClick() // 第二次应直接带新 token 命中 /parse/export！
   assert.equal(exportCalls.length, 2)
   assert.equal(exportCalls[0].cacheToken, 'a'.repeat(32))
   assert.equal(exportCalls[1].cacheToken, 'b'.repeat(32))
 
   // 2) Settings: dsh-market 返回空 {} 不得误判“已支持/已是最新”
-  await ui.byText(ui.settings(), 'button', '检查 dsh-market 更新').props.onClick()
+  await ui.byText(ui.settings(), 'button', '检查插件更新').props.onClick()
   const settingsJson = JSON.stringify(ui.settings())
   assert.match(settingsJson, /未启用 dsh-market Update API v1/)
   assert.doesNotMatch(settingsJson, /当前已是最新版本/)
 
   // 3) Annual tab: 完整渲染 alerts/dataGaps/州级提醒；按 year+entityKey 精确过滤；改店名传原 entityKey；409 revision_conflict 显示「刷新最新数据」不显 force
-  ui.byText(ui.renderRoot(), 'button', '年度汇算与归档').props.onClick()
+  ui.byText(ui.renderRoot(), 'button', '年度汇总与归档').props.onClick()
   ui.annual()
   await flush()
   const annInit = JSON.stringify(ui.annual())
@@ -760,16 +763,16 @@ test('红队 Track C-5B/5C/5D/5E：404 回退存新 token、dsh-market 空 {} �
   assert.ok(ui.byText(revView, 'button', '刷新最新数据'))
   assert.equal(ui.byText(revView, 'button', '确认强制覆盖 (force)'), undefined)
 
-  // 4) Calc tab: 欧盟保毛利最低价向上取分 €30.01 与调价 +€0.01 一致，且超 €150 标为红线不可行
+  // 4) Calc tab: 欧盟保毛利最低价向上取分 €30.01 与调价 +€0.01 一致，且超 €150 标为不可行
   const navBtns = [...ui.walk(ui.calc())].filter((el) => el.props.className?.includes('ftx-nav-btn'))
   navBtns.find((el) => JSON.stringify(el).includes('欧盟低值包裹')).props.onClick()
-  await ui.byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  await ui.byText(ui.calc(), 'button', '立即计算').props.onClick()
   const euCeilTxt = JSON.stringify(ui.calc())
   assert.match(euCeilTxt, /€30\.01/)
   assert.match(euCeilTxt, /\+€0\.01/)
 
   euMockMode = 'exceeds_150'
-  await ui.byText(ui.calc(), 'button', '立即代码精算（0 Token）').props.onClick()
+  await ui.byText(ui.calc(), 'button', '立即计算').props.onClick()
   const euOver150Txt = JSON.stringify(ui.calc())
   assert.match(euOver150Txt, /超 €150/)
   assert.match(euOver150Txt, /不适用低值包裹/)

@@ -2,6 +2,26 @@
 
 All notable changes to `dsh-fintax` will be documented in this file.
 
+## [0.9.2] - 2026-12-02
+
+### Changed (Scheme C "Calm Workbench" UI Redesign — Frontend Only)
+- **Native Calm Workbench Visual System (`src/client/styles.js`, `src/client/components.js`, `src/client/main.js`, `client.js`, `locale/*`)**:
+  - Replaced the previous Braun industrial instrument aesthetic (olive LCD screen, dual analog `DialGauge`, decorative screws, gradients, multi-font monospace/display mix) with a calm, native DSH light/dark workbench using a single system sans-serif font with `tabular-nums`, unified `12px / 8px / 999px` radii, `1px` borders, unified 16px linear SVG icons, WCAG AA (`>= 4.5:1`) contrast across light/dark and disabled states, `@container ftx` responsive breakpoints (2×2 KPIs `<760px`, single-column `<560px`, compact scope bar `<=920px`), and `prefers-reduced-motion` support.
+  - Streamlined the top bar (title + version + at most 2 status pills), unified 4 tabs (`账单体检 / 确定性算税 / 年度汇总与归档 / 知识库与设置`), unified top scope bars, single primary action per screen, and quiet bottom status bars across all 4 tabs.
+- **Calm Statement Check Workflow (`src/client/tab_audit.js`, `src/client/audit_tables.js`, `src/client/stage3_panel.js`)**:
+  - Added complete 6-state UX (empty, file-progress parsing with cancel, filename-aware error banner with "重新选择 / 先跳过 / 详情", working, recalc/FX-confirmation lock promoting Recalculate as the sole primary button while disabling export, and completion view with 12-month archive grid).
+  - Replaced duplicate card #4 readout with **当期平台放款 (`payoutCny`)** + formula drawer, added `确定 / 估算 / 参考` confidence badges (`ConfidenceBadge`) and right-hand source drawers, deduplicated personal-account withdrawal alerts across sales/Stage 3 sources, added check-off/undo persistence (`localStorage`), first-time network consent prompt for `查出处 [联网]`, reference-labeled handling steps, neutral gray 12-month grid for 0-archive users, and dynamic next-filing deadline calculation (`getNextFilingDeadline`).
+- **Calculator, Annual & Settings Parity (`src/client/tab_calc.js`, `src/client/tab_annual.js`, `src/client/settings.js`, `src/client/ima_drawer.js`)**:
+  - Added searchable 14-engine sidebar with bottom-aligned parameter inputs and collapsible formula/policy section; unified annual export dropdown menu with appendix toggle inside menu, annual KPI source drawers, and clean `—` null/empty formatting (`api.js`); simplified Settings into 2-step credentials/KB setup plus network-scope & update card without red buttons; expanded bilingual (`zh/en`) coverage across all tabs.
+
+### Fixed
+- **Engine Compliance Copy & Batch-Confirmed FX Integrity (`src/client/audit_tables.js`, `src/client/tab_calc.js`, `src/client/tab_audit.js`, `src/client/calc_specs.js`)**:
+  - Preserved engine-authored compliance wording (`严禁`, `阻断`, `红线`) verbatim so screen output matches exported HTML/Markdown/CSV reports 1:1.
+  - Stopped using hardcoded `DEMO_FX` to convert foreign-currency anomaly amounts on real statement batches (converts only with the batch's confirmed FX rates; otherwise displays original currency), and fixed CNY FX-spread anomalies (`fxDiffCny`) displaying directly in `¥` instead of being multiplied by USD FX.
+  - Fixed `demo:v9` stalling on FX confirmation (`fxConfirmed: true` for sample batches only, clearly labeled `示例汇率` in the scope bar; real uploads still require explicit FX confirmation).
+  - Matched issue titles strictly by engine `category` (never regex-scanning sanitized `detail` text) so unrelated categories are never mislabeled, and guarded `document.addEventListener` inside drawers for minimal/SSR test environments.
+  - All backend calculation, parsing, storage, archive schema, and IMA API modules (`lib/*`, `index.js`) remain unchanged; verified with `npm run check:client` and 235/236 passing tests.
+
 ## [0.9.1] - 2026-11-27
 
 ### Fixed

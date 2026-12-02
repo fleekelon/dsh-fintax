@@ -45,7 +45,7 @@ export const V9_CALC_SCENARIOS = [
     currency: 'USD',
     zh: '美线 Type 11 vs 9810 DDP 与 IEEPA/FIOR',
     en: 'US Type 11 vs 9810 DDP & IEEPA/FIOR',
-    desc: '对比美线 T86 暂停后 Type 11 直邮 vs 9810 海外仓 DDP 单件毛利（含 2027-01-15 Amazon US FBA 涨价 $0.19 敏感度），严格校验 IEEPA/CAPE 退税窗口与 ACE ACH Hold，并附 2027-01-05 FIOR+CTPAT-validated 红线。',
+    desc: '对比美线 T86 暂停后 Type 11 直邮 vs 9810 海外仓 DDP 单件毛利（含 2027-01-15 Amazon US FBA 涨价 $0.19 敏感度），严格校验 IEEPA/CAPE 退税窗口与 ACE ACH Hold，并附 2027-01-05 FIOR+CTPAT-validated 清关红线。',
     enDesc: 'Compares US Type 11 direct mail vs 9810 overseas warehouse DDP unit margins (with 2027-01-15 FBA +$0.19 hike sensitivity), strict IEEPA/CAPE refund gating, ACE ACH Hold alerts, and 2027-01-05 FIOR + CTPAT-validated compliance.',
     fields: [
       { key: 'sellingPriceUsd', label: '商品售价（USD）', enLabel: 'Selling Price (USD)', def: '39.99' },
