@@ -104,8 +104,8 @@ export function ImaQuickDrawer({ open, initialQuery, status, t, isZh, onClose, o
   const hits = Array.isArray(payload?.hits) ? payload.hits.slice(0, 8) : []
   const unconfigured = payload?.configured === false || (!payload && status && !status.configured && !status.loading)
   const quickChips = isZh
-    ? ['欧盟2欧', 'FIOR', '810号令', '拆单', 'DAC7', '1099-K']
-    : ['EU EUR 2', 'FIOR', 'DAC7', '1099-K', '9810', 'IOSS']
+    ? ['欧盟2欧', 'FIOR', '2027', '9610试点', '810号令', 'DAC7']
+    : ['EU EUR 2', 'FIOR', '2027', 'DAC7', '9810', 'IOSS']
 
   const buildFollowUpPrompt = (hit) => {
     const safeTitle = sliceUtf16CodePointSafe(hit?.title || query || '', 80)

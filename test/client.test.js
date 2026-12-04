@@ -1069,3 +1069,48 @@ test('Scheme C P0/P1 invariants: verbatim engine wording, no hardcoded DEMO_FX o
   assert.match(confTxt, /¥735/)
   assert.doesNotMatch(confTxt, /¥718/)
 })
+
+test('Wave2A: annual tab auto-infers 2027 when history contains 2027-01 and provides Back-to-2026 quick button', async (t) => {
+  const annualQueries = []
+  const ui = workbenchEx((path) => {
+    if (path.endsWith('/status')) return response({ version: '0.9.2' })
+    if (path.includes('/history/annual')) {
+      annualQueries.push(path)
+      const is2027 = path.includes('year=2027')
+      return response({
+        ok: true,
+        summary: {
+          year: is2027 ? 2027 : 2026,
+          deadlineDate: is2027 ? '2028-01-31' : '2027-01-31',
+          scopeLabel: '全部',
+          availableEntities: [],
+          quarters: [],
+          threeJurisdictions: { cards: [] },
+        },
+      })
+    }
+    if (path.endsWith('/history')) {
+      return response({
+        history: [
+          { id: '11111111-1111-4111-8111-111111111111', month: '2026-12', entityLabel: 'A公司', netSalesCny: 100000 },
+          { id: '22222222-2222-4222-8222-222222222222', month: '2027-01', entityLabel: 'A公司', netSalesCny: 120000 },
+        ],
+      })
+    }
+    return response({})
+  })
+  t.after(() => ui.unmount())
+  byText(ui.renderRoot(), 'button', '年度汇总与归档').props.onClick()
+  ui.annual()
+  await flush()
+  ui.annual()
+  await flush()
+  const txt2027 = JSON.stringify(ui.annual())
+  assert.ok(annualQueries.some((q) => q.includes('year=2027')))
+  assert.match(txt2027, /回看 2026 汇算/)
+  assert.match(txt2027, /2028-01-31/)
+  byText(ui.annual(), 'button', '回看 2026 汇算').props.onClick()
+  ui.annual()
+  await flush()
+  assert.ok(annualQueries.filter((q) => q.includes('year=2026')).length >= 2)
+})

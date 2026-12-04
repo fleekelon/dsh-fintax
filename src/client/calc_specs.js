@@ -70,6 +70,7 @@ export const V9_CALC_SCENARIOS = [
       { key: 'entryPeriodStart', label: '缴税开始日期（YYYY-MM-DD，须与结束日配对）', enLabel: 'Entry Period Start', type: 'date', def: '' },
       { key: 'entryPeriodEnd', label: '缴税结束日期（YYYY-MM-DD，须与开始日配对）', enLabel: 'Entry Period End', type: 'date', def: '' },
       { key: 'aceAchBound', label: '已在 CBP ACE Portal 绑定 ACH 账户', enLabel: 'ACE ACH Account Bound', type: 'confirmation', def: '' },
+      { key: 'fiorCtpatCompliant', label: '已满足本土 IOR 或 CTPAT-validated 清关要求', enLabel: 'FIOR / CTPAT-validated Compliant', type: 'confirmation', def: '' },
     ],
     imaKeywords: ['FIOR', 'CTPAT', 'IEEPA', '美国关税', '境外进口商', 'T86', '9810'],
   },

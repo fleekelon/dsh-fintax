@@ -92,6 +92,8 @@ function renderV9ResultCards({ code, result, isZh }) {
   }
   if (code === 'us_t86_vs_9810_ddp') {
     const ieepa = result.breakdown?.ieepaRefund || null
+    const fior = result.breakdown?.fiorCtpatCompliance || null
+    const fiorBlocked = fior?.clearanceBlocked === true
     const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
     const type11Ineligible = result.type11Eligible === false || result.breakdown?.type11Direct?.type11Eligible === false
     const t11Profit = result.type11NetProfitUsd ?? result.summary?.type11NetProfitUsd ?? result.breakdown?.type11Direct?.netProfitUsd ?? '—'
@@ -130,14 +132,18 @@ function renderV9ResultCards({ code, result, isZh }) {
       ),
       h(
         'div',
-        { className: 'ftx-notice' },
+        { className: 'ftx-notice', style: fiorBlocked ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' } : undefined },
         h(
           'div',
           { className: 'ftx-notice-row' },
           h(Icon, { kind: 'alert', size: 16 }),
-          h('span', null, isZh
-            ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
-            : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).'),
+          h('span', null, fiorBlocked
+            ? (isZh
+                ? 'P0 · FIOR 清关阻断：入境日已进入 2027-01-05 91 FR 69977 生效期且未满足本土 IOR / CTPAT-validated 资质要求，请先核验 CTPAT-validated 持牌报关行（111.29 延期至 2027-05-06 不顺延 FIOR）。'
+                : 'P0 · FIOR Clearance Blocked: Entry is on/after 2027-01-05 (91 FR 69977) without domestic IOR or CTPAT-validated status (111.29 deferral to 2027-05-06 does not extend FIOR).')
+            : (isZh
+                ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
+                : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).')),
         ),
       ),
     )

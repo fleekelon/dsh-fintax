@@ -1,4 +1,4 @@
-// Core 11 deterministic tax calculator scenario specs (v0.7-v0.8.6 baseline).
+// Core 11 deterministic tax calculator scenario specs (baseline).
 
 export const BASE_CALC_SCENARIOS = [
   {
@@ -55,7 +55,7 @@ export const BASE_CALC_SCENARIOS = [
       { key: 'revenue', label: '该主体本纳税年度可准确核算的收入总额（元）', def: '' },
       { key: 'assessedQualificationConfirmed', label: '主管税务机关已鉴定适用综试区零售出口核定', type: 'confirmation', def: '' },
       { key: 'taxableIncomeRate', label: '核定应税所得率（默认 0.04）', def: '0.04' },
-      { key: 'taxYear', label: '纳税年度', def: '2026' },
+      { key: 'taxYear', label: '纳税年度', type: 'select', def: '2026', options: [{ value: '2026', label: '2026 年度（小微 5% 优惠有效）' }, { value: '2027', label: '2027 年度（小微 5% 优惠末年，至 2027-12-31）' }, { value: '2028', label: '2028 年度（须核对政策续期）' }] },
       { key: 'annualTaxableIncome', label: '主体年度应纳税所得额（元，≤300 万）', def: '' },
       { key: 'annualAverageEmployees', label: '全年季度平均从业人数（≤300）', def: '' },
       { key: 'annualAverageAssets', label: '全年季度平均资产总额（元，≤5,000 万）', def: '' },
@@ -154,6 +154,8 @@ export const BASE_CALC_SCENARIOS = [
       { key: 'oldConsumptionTaxExempt', label: '原口径下出口消费税退（免）税适用', type: 'bool', def: true },
       { key: 'purchasePriceIncludesConsumptionTax', label: '采购价已含生产环节消费税（外贸购进退消费税口径）', type: 'bool', def: false },
       { key: 'otherCostsCny', label: '其他物流/报关/佣金成本（元）', def: '0' },
+      { key: 'exportDate', label: '报关单出口日期（YYYY-MM-DD，用于 2027 分期与 2%→4% 门禁）', type: 'date', def: '' },
+      { key: 'productCategory', label: '2026#2/#29/#20 适用分期品类（可选）', type: 'select', def: '', options: [{ value: '', label: '不限 / 默认通用' }, { value: 'battery_22', label: '22 项电池（2027-01-01 退税归零 / 2027-09-01 起 4%）' }, { value: 'nev_67', label: '67 项新能源汽车（2027-04-01 起 13%→9%）' }, { value: 'bamboo_ecig_24', label: '24 项竹木与电子烟具 8543400010（2027-04-01 取消）' }, { value: 'pv_general', label: '常规光伏电池（2027-04-01 起 2%，2028-04-01 起 4%）' }] },
     ],
   },
   {

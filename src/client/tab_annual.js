@@ -45,6 +45,8 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
   const [startLoad] = useLatestRequest()
   const [startExport] = useLatestRequest()
   const [startReassign] = useLatestRequest()
+  const manualYearRef = useRef(false)
+  const inferredYearRef = useRef(false)
 
   const loadAnnual = useCallback(async (targetYear = year, targetEntity = entityKey) => {
     const req = startLoad()
@@ -57,8 +59,17 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
         callApi('/history', { signal: req.signal }),
       ])
       if (!req.isCurrent()) return
+      const nextHistory = Array.isArray(histRes?.history) ? histRes.history : []
       setSummary(annualRes?.summary || null)
-      setHistoryList(Array.isArray(histRes?.history) ? histRes.history : [])
+      setHistoryList(nextHistory)
+      if (!inferredYearRef.current && !manualYearRef.current && nextHistory.length > 0) {
+        inferredYearRef.current = true
+        const months = nextHistory.map((x) => String(x.month || '').trim()).filter((m) => /^\d{4}-\d{2}/.test(m)).sort()
+        const latestYear = months.length > 0 ? months[months.length - 1].slice(0, 4) : ''
+        if (/^\d{4}$/.test(latestYear) && Number(latestYear) >= 2025 && Number(latestYear) <= 2035 && latestYear !== String(targetYear)) {
+          setYear(latestYear)
+        }
+      }
     } catch (e) {
       if (req.isCurrent()) setErr(e.message || (isZh ? '读取年度汇总失败' : 'Failed to load annual summary'))
     } finally {
@@ -68,6 +79,8 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
 
   useEffect(() => {
     if (!localResetNonce) return
+    manualYearRef.current = false
+    inferredYearRef.current = false
     setEntityKey(''); setSummary(null); setHistoryList([])
     setReassignTarget(null); setReassignConflict(null); setBackupMsg(''); setInfoMsg(''); setErr('')
     if (active) loadAnnual(year, '')
@@ -245,10 +258,12 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
           h('small', null, isZh ? '年度' : 'Year'),
           h(
             'select',
-            { value: year, onChange: (e) => setYear(e.target.value), 'aria-label': '选择自然年', style: { border: 'none', background: 'transparent', color: 'var(--ftx-ink)', fontSize: 13, fontWeight: 500, outline: 'none', cursor: 'pointer' } },
+            { value: year, onChange: (e) => { manualYearRef.current = true; setYear(e.target.value) }, 'aria-label': '选择自然年', style: { border: 'none', background: 'transparent', color: 'var(--ftx-ink)', fontSize: 13, fontWeight: 500, outline: 'none', cursor: 'pointer' } },
             ...years.map((y) => h('option', { key: y, value: y }, isZh ? `${y} 自然年` : `${y}`)),
           ),
         ),
+        year === '2027' &&
+          h('button', { type: 'button', className: 'ftx-btn-sm', onClick: () => { manualYearRef.current = true; setYear('2026') } }, isZh ? '回看 2026 汇算' : 'Back to 2026'),
         h(
           'label',
           { className: 'ftx-chip', style: { gap: 6 } },
@@ -379,7 +394,7 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
       h(
         'section',
         { className: 'ftx-card' },
-        h('div', { className: 'ftx-card-hd' }, h('h2', null, `${summary?.deadlineDate || '2027-01-31'} 全球三地报送自检卡`), h('span', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, '中国 810 号令、欧盟 DAC7、美国 1099-K')),
+        h('div', { className: 'ftx-card-hd' }, h('h2', null, `${summary?.deadlineDate || `${(Number(year) || 2026) + 1}-01-31`} 全球三地报送自检卡`), h('span', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, '中国 810 号令、欧盟 DAC7、美国 1099-K')),
         h(
           'div',
           { className: 'ftx-juris-grid' },
@@ -393,7 +408,7 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
               'article',
               { key: card.id, className: `ftx-juris-card${card.status === 'danger' ? ' danger' : card.status === 'ok' ? ' ok' : ''}` },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } }, h('strong', { style: { fontSize: 14 } }, card.title), h('span', { className: `ftx-sev ${st.cls}` }, isZh ? st.zh : st.en)),
-              h('div', { className: 'ftx-num', style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${card.policyRef || ''}，截止 ${card.deadline || '2027-01-31'}`),
+              h('div', { className: 'ftx-num', style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${card.policyRef || ''}，截止 ${card.deadline || `${(Number(year) || 2026) + 1}-01-31`}`),
               h('div', { style: { fontSize: 13, color: 'var(--ftx-ink)' } }, card.summary),
               cardGaps.length > 0 && h('div', { className: 'ftx-tip', style: { background: 'var(--ftx-p1-bg)', borderColor: 'var(--ftx-p1-line)', color: 'var(--ftx-p1-fg)', fontSize: 12 } }, h('strong', null, '资料缺口：'), cardGaps.join('；')),
               showStateBadge && h('div', { style: { fontSize: 12, fontWeight: 600, color: 'var(--ftx-p1-fg)' } }, '州级提醒：美国部分州 1099-K 门槛低至 $600（MD/MA/VT/VA）或 $1,000（IL/NJ），建议逐州核对。'),

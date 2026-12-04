@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): 0cce80890cf3c443
+ * Source SHA-256 (prefix): 3a9cfe4d2d531fcc
  *
  * dsh-fintax v0.9.2 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -937,7 +937,7 @@ window.__ModuleLoader__.load({
     }
 
     // ── module: src/client/calc_specs_base.js ──
-    // Core 11 deterministic tax calculator scenario specs (v0.7-v0.8.6 baseline).
+    // Core 11 deterministic tax calculator scenario specs (baseline).
 
     const BASE_CALC_SCENARIOS = [
       {
@@ -994,7 +994,7 @@ window.__ModuleLoader__.load({
           { key: 'revenue', label: '该主体本纳税年度可准确核算的收入总额（元）', def: '' },
           { key: 'assessedQualificationConfirmed', label: '主管税务机关已鉴定适用综试区零售出口核定', type: 'confirmation', def: '' },
           { key: 'taxableIncomeRate', label: '核定应税所得率（默认 0.04）', def: '0.04' },
-          { key: 'taxYear', label: '纳税年度', def: '2026' },
+          { key: 'taxYear', label: '纳税年度', type: 'select', def: '2026', options: [{ value: '2026', label: '2026 年度（小微 5% 优惠有效）' }, { value: '2027', label: '2027 年度（小微 5% 优惠末年，至 2027-12-31）' }, { value: '2028', label: '2028 年度（须核对政策续期）' }] },
           { key: 'annualTaxableIncome', label: '主体年度应纳税所得额（元，≤300 万）', def: '' },
           { key: 'annualAverageEmployees', label: '全年季度平均从业人数（≤300）', def: '' },
           { key: 'annualAverageAssets', label: '全年季度平均资产总额（元，≤5,000 万）', def: '' },
@@ -1093,6 +1093,8 @@ window.__ModuleLoader__.load({
           { key: 'oldConsumptionTaxExempt', label: '原口径下出口消费税退（免）税适用', type: 'bool', def: true },
           { key: 'purchasePriceIncludesConsumptionTax', label: '采购价已含生产环节消费税（外贸购进退消费税口径）', type: 'bool', def: false },
           { key: 'otherCostsCny', label: '其他物流/报关/佣金成本（元）', def: '0' },
+          { key: 'exportDate', label: '报关单出口日期（YYYY-MM-DD，用于 2027 分期与 2%→4% 门禁）', type: 'date', def: '' },
+          { key: 'productCategory', label: '2026#2/#29/#20 适用分期品类（可选）', type: 'select', def: '', options: [{ value: '', label: '不限 / 默认通用' }, { value: 'battery_22', label: '22 项电池（2027-01-01 退税归零 / 2027-09-01 起 4%）' }, { value: 'nev_67', label: '67 项新能源汽车（2027-04-01 起 13%→9%）' }, { value: 'bamboo_ecig_24', label: '24 项竹木与电子烟具 8543400010（2027-04-01 取消）' }, { value: 'pv_general', label: '常规光伏电池（2027-04-01 起 2%，2028-04-01 起 4%）' }] },
         ],
       },
       {
@@ -1221,6 +1223,7 @@ window.__ModuleLoader__.load({
           { key: 'entryPeriodStart', label: '缴税开始日期（YYYY-MM-DD，须与结束日配对）', enLabel: 'Entry Period Start', type: 'date', def: '' },
           { key: 'entryPeriodEnd', label: '缴税结束日期（YYYY-MM-DD，须与开始日配对）', enLabel: 'Entry Period End', type: 'date', def: '' },
           { key: 'aceAchBound', label: '已在 CBP ACE Portal 绑定 ACH 账户', enLabel: 'ACE ACH Account Bound', type: 'confirmation', def: '' },
+          { key: 'fiorCtpatCompliant', label: '已满足本土 IOR 或 CTPAT-validated 清关要求', enLabel: 'FIOR / CTPAT-validated Compliant', type: 'confirmation', def: '' },
         ],
         imaKeywords: ['FIOR', 'CTPAT', 'IEEPA', '美国关税', '境外进口商', 'T86', '9810'],
       },
@@ -1376,8 +1379,8 @@ window.__ModuleLoader__.load({
       const hits = Array.isArray(payload?.hits) ? payload.hits.slice(0, 8) : []
       const unconfigured = payload?.configured === false || (!payload && status && !status.configured && !status.loading)
       const quickChips = isZh
-        ? ['欧盟2欧', 'FIOR', '810号令', '拆单', 'DAC7', '1099-K']
-        : ['EU EUR 2', 'FIOR', 'DAC7', '1099-K', '9810', 'IOSS']
+        ? ['欧盟2欧', 'FIOR', '2027', '9610试点', '810号令', 'DAC7']
+        : ['EU EUR 2', 'FIOR', '2027', 'DAC7', '9810', 'IOSS']
 
       const buildFollowUpPrompt = (hit) => {
         const safeTitle = sliceUtf16CodePointSafe(hit?.title || query || '', 80)
@@ -3361,6 +3364,8 @@ window.__ModuleLoader__.load({
       }
       if (code === 'us_t86_vs_9810_ddp') {
         const ieepa = result.breakdown?.ieepaRefund || null
+        const fior = result.breakdown?.fiorCtpatCompliance || null
+        const fiorBlocked = fior?.clearanceBlocked === true
         const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
         const type11Ineligible = result.type11Eligible === false || result.breakdown?.type11Direct?.type11Eligible === false
         const t11Profit = result.type11NetProfitUsd ?? result.summary?.type11NetProfitUsd ?? result.breakdown?.type11Direct?.netProfitUsd ?? '—'
@@ -3399,14 +3404,18 @@ window.__ModuleLoader__.load({
           ),
           h(
             'div',
-            { className: 'ftx-notice' },
+            { className: 'ftx-notice', style: fiorBlocked ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' } : undefined },
             h(
               'div',
               { className: 'ftx-notice-row' },
               h(Icon, { kind: 'alert', size: 16 }),
-              h('span', null, isZh
-                ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
-                : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).'),
+              h('span', null, fiorBlocked
+                ? (isZh
+                    ? 'P0 · FIOR 清关阻断：入境日已进入 2027-01-05 91 FR 69977 生效期且未满足本土 IOR / CTPAT-validated 资质要求，请先核验 CTPAT-validated 持牌报关行（111.29 延期至 2027-05-06 不顺延 FIOR）。'
+                    : 'P0 · FIOR Clearance Blocked: Entry is on/after 2027-01-05 (91 FR 69977) without domestic IOR or CTPAT-validated status (111.29 deferral to 2027-05-06 does not extend FIOR).')
+                : (isZh
+                    ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
+                    : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).')),
             ),
           ),
         )
@@ -3734,6 +3743,8 @@ window.__ModuleLoader__.load({
       const [startLoad] = useLatestRequest()
       const [startExport] = useLatestRequest()
       const [startReassign] = useLatestRequest()
+      const manualYearRef = useRef(false)
+      const inferredYearRef = useRef(false)
 
       const loadAnnual = useCallback(async (targetYear = year, targetEntity = entityKey) => {
         const req = startLoad()
@@ -3746,8 +3757,17 @@ window.__ModuleLoader__.load({
             callApi('/history', { signal: req.signal }),
           ])
           if (!req.isCurrent()) return
+          const nextHistory = Array.isArray(histRes?.history) ? histRes.history : []
           setSummary(annualRes?.summary || null)
-          setHistoryList(Array.isArray(histRes?.history) ? histRes.history : [])
+          setHistoryList(nextHistory)
+          if (!inferredYearRef.current && !manualYearRef.current && nextHistory.length > 0) {
+            inferredYearRef.current = true
+            const months = nextHistory.map((x) => String(x.month || '').trim()).filter((m) => /^\d{4}-\d{2}/.test(m)).sort()
+            const latestYear = months.length > 0 ? months[months.length - 1].slice(0, 4) : ''
+            if (/^\d{4}$/.test(latestYear) && Number(latestYear) >= 2025 && Number(latestYear) <= 2035 && latestYear !== String(targetYear)) {
+              setYear(latestYear)
+            }
+          }
         } catch (e) {
           if (req.isCurrent()) setErr(e.message || (isZh ? '读取年度汇总失败' : 'Failed to load annual summary'))
         } finally {
@@ -3757,6 +3777,8 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (!localResetNonce) return
+        manualYearRef.current = false
+        inferredYearRef.current = false
         setEntityKey(''); setSummary(null); setHistoryList([])
         setReassignTarget(null); setReassignConflict(null); setBackupMsg(''); setInfoMsg(''); setErr('')
         if (active) loadAnnual(year, '')
@@ -3934,10 +3956,12 @@ window.__ModuleLoader__.load({
               h('small', null, isZh ? '年度' : 'Year'),
               h(
                 'select',
-                { value: year, onChange: (e) => setYear(e.target.value), 'aria-label': '选择自然年', style: { border: 'none', background: 'transparent', color: 'var(--ftx-ink)', fontSize: 13, fontWeight: 500, outline: 'none', cursor: 'pointer' } },
+                { value: year, onChange: (e) => { manualYearRef.current = true; setYear(e.target.value) }, 'aria-label': '选择自然年', style: { border: 'none', background: 'transparent', color: 'var(--ftx-ink)', fontSize: 13, fontWeight: 500, outline: 'none', cursor: 'pointer' } },
                 ...years.map((y) => h('option', { key: y, value: y }, isZh ? `${y} 自然年` : `${y}`)),
               ),
             ),
+            year === '2027' &&
+              h('button', { type: 'button', className: 'ftx-btn-sm', onClick: () => { manualYearRef.current = true; setYear('2026') } }, isZh ? '回看 2026 汇算' : 'Back to 2026'),
             h(
               'label',
               { className: 'ftx-chip', style: { gap: 6 } },
@@ -4068,7 +4092,7 @@ window.__ModuleLoader__.load({
           h(
             'section',
             { className: 'ftx-card' },
-            h('div', { className: 'ftx-card-hd' }, h('h2', null, `${summary?.deadlineDate || '2027-01-31'} 全球三地报送自检卡`), h('span', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, '中国 810 号令、欧盟 DAC7、美国 1099-K')),
+            h('div', { className: 'ftx-card-hd' }, h('h2', null, `${summary?.deadlineDate || `${(Number(year) || 2026) + 1}-01-31`} 全球三地报送自检卡`), h('span', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, '中国 810 号令、欧盟 DAC7、美国 1099-K')),
             h(
               'div',
               { className: 'ftx-juris-grid' },
@@ -4082,7 +4106,7 @@ window.__ModuleLoader__.load({
                   'article',
                   { key: card.id, className: `ftx-juris-card${card.status === 'danger' ? ' danger' : card.status === 'ok' ? ' ok' : ''}` },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } }, h('strong', { style: { fontSize: 14 } }, card.title), h('span', { className: `ftx-sev ${st.cls}` }, isZh ? st.zh : st.en)),
-                  h('div', { className: 'ftx-num', style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${card.policyRef || ''}，截止 ${card.deadline || '2027-01-31'}`),
+                  h('div', { className: 'ftx-num', style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${card.policyRef || ''}，截止 ${card.deadline || `${(Number(year) || 2026) + 1}-01-31`}`),
                   h('div', { style: { fontSize: 13, color: 'var(--ftx-ink)' } }, card.summary),
                   cardGaps.length > 0 && h('div', { className: 'ftx-tip', style: { background: 'var(--ftx-p1-bg)', borderColor: 'var(--ftx-p1-line)', color: 'var(--ftx-p1-fg)', fontSize: 12 } }, h('strong', null, '资料缺口：'), cardGaps.join('；')),
                   showStateBadge && h('div', { style: { fontSize: 12, fontWeight: 600, color: 'var(--ftx-p1-fg)' } }, '州级提醒：美国部分州 1099-K 门槛低至 $600（MD/MA/VT/VA）或 $1,000（IL/NJ），建议逐州核对。'),
