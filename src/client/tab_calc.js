@@ -15,14 +15,36 @@ function renderV9ResultCards({ code, result, isZh }) {
   if (code === 'eu_low_value_parcel' && result.breakdown) {
     const b = result.breakdown
     const planCmp = b.planComparison || {}
+    const wh = planCmp.euWarehouse || null
+    const sunkFee = result.returnSunkHandlingFeeEur ?? b.returnSunkCosts?.returnSunkHandlingFeeEur ?? 0
+    if (result.exceeds150Threshold) {
+      return h(
+        'div',
+        { className: 'ftx-calc-compare' },
+        h(
+          'div',
+          { className: 'ftx-chain-cell warn' },
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '超 €150 已知处理费（无 €3 临时关税）' : 'Over €150 Known Handling Fee'),
+          h('b', { className: 'ftx-num', style: { fontSize: 17, color: 'var(--ftx-p1-fg)' } }, `€${result.euHandlingFeeEur ?? '—'}`),
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `€3 临时关税 €0｜退货沉没 €${sunkFee}｜常规从价关税待另算，暂停直邮净利比价` : `€3 temp duty €0 | Return sunk €${sunkFee} | Regular MFN duty required`),
+        ),
+        h(
+          'div',
+          { className: `ftx-chain-cell${wh?.configured ? ' ok' : ''}` },
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? (wh?.configured ? '欧盟海外仓一般贸易净利' : '后续核对路径（非低值直邮）') : (wh?.configured ? 'EU Warehouse General Trade Net' : 'Next Step (Non-Low-Value)')),
+          h('b', { className: 'ftx-num', style: { fontSize: 16 } }, wh?.configured ? `€${wh.netProfitEur}` : (isZh ? '转一般贸易清关 / 欧盟海外仓' : 'General Trade / EU Warehouse')),
+          h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, wh?.configured
+            ? (isZh ? `毛利率 ${wh.netMarginPct}%｜一般贸易关税 €${wh.bulkCustomsDutyEur}（不受 €150 限制）` : `Margin ${wh.netMarginPct}% | MFN duty €${wh.bulkCustomsDutyEur}`)
+            : (isZh ? '展开高级参数填入欧盟海外仓成本，可直接测算一般贸易单件净利' : 'Enter EU warehouse costs in advanced options to model general-trade margin')),
+        ),
+      )
+    }
     const mixed = planCmp.mixedDirect || {}
     const splitByHs = planCmp.splitParcelByHsDirect || null
     const singleHs = planCmp.singleHsDirect || {}
-    const wh = planCmp.euWarehouse || null
     const rp = b.reversePricing?.mixedDirect || null
     const levyTotal = result.euCustomsLevyTotalEur ?? b.customsLevies?.totalCustomsLevyEur ?? '—'
     const mixedProfit = result.netProfitEur ?? mixed.netProfitEur ?? '—'
-    const sunkFee = result.returnSunkHandlingFeeEur ?? b.returnSunkCosts?.returnSunkHandlingFeeEur ?? 0
     const rawMinMain = toFiniteOrNull(rp?.minSellingPriceEur)
     const rawMinCeil = toFiniteOrNull(rp?.minSellingPriceCeilEur)
     const minPriceEur = rawMinMain !== null && rawMinCeil !== null
@@ -259,7 +281,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
       return h('select', { value: vals[f.key] ? 'true' : 'false', onChange: (e) => setField(f.key, e.target.value === 'true'), className: 'ftx-input' }, h('option', { value: 'true' }, isZh ? '是' : 'Yes'), h('option', { value: 'false' }, isZh ? '否' : 'No'))
     }
     if (f.type === 'select') {
-      return h('select', { value: String(vals[f.key] ?? f.def ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, ...(f.options || []).map((opt) => h('option', { key: opt.value, value: opt.value }, opt.label)))
+      return h('select', { value: String(vals[f.key] ?? f.def ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, ...(f.options || []).map((opt) => h('option', { key: opt.value, value: opt.value }, (!isZh && opt.enLabel) ? opt.enLabel : opt.label)))
     }
     if (f.type === 'date') {
       return h('input', { type: 'date', value: vals[f.key] ?? '', onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' })
@@ -388,7 +410,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
             h('h2', null, isZh ? '计算结果' : 'Result'),
             h(ConfidenceBadge, { kind: 'sure', isZh }),
           ),
-          h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
+          h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
           renderV9ResultCards({ code: sc.code, result, isZh }),
           h(
             'div',

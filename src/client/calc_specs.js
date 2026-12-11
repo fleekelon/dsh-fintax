@@ -62,7 +62,8 @@ export const V9_CALC_SCENARIOS = [
     advancedFields: [
       { key: 'monthlyVolume', label: '月销量（件，默认 1000）', enLabel: 'Monthly Volume (units)', def: '2000' },
       { key: 'ddpClearanceAmortizedUsd', label: '9810 清关/MPF/HMF 分摊（USD）', enLabel: '9810 Clearance Amortized (USD)', def: '0.3' },
-      { key: 'apply2027FbaHike', label: '直接计入 2027-01-15 FBA 敏感度涨价', enLabel: 'Include 2027-01-15 FBA Delta', type: 'bool', def: false },
+      { key: 'apply2027FbaHike', label: '2027-01-15 FBA 费用敏感度', enLabel: '2027-01-15 FBA Delta Mode', type: 'select', def: '',
+        options: [{ value: '', label: '按入境日自动试算', enLabel: 'Auto by Entry Date' }, { value: 'true', label: '明确计入', enLabel: 'Include' }, { value: 'false', label: '明确不计入', enLabel: 'Exclude' }] },
       { key: 'fba2027DeltaUsd', label: '2027 FBA 单件涨价幅度（默认 $0.19 全盘平均假设，可覆盖）', enLabel: '2027 FBA Unit Fee Delta (USD)', def: '0.19' },
       { key: 'ieepaPaidUsd', label: '已缴拟申报 CAPE 退税金额（USD，可选）', enLabel: 'Paid Tariff for CAPE Estimate (USD)', def: '' },
       { key: 'tariffProgram', label: '关税项目（须显式选择，仅 IEEPA 适用 CAPE）', enLabel: 'Tariff Program (explicit)', type: 'select', def: '', options: [{ value: '', label: '请选择实缴税种（未选不放行）' }, { value: 'IEEPA', label: 'IEEPA（适用窗口内 CAPE 退税）' }, { value: 'Section301', label: 'Section 301（不适用 CAPE）' }, { value: 'Section232', label: 'Section 232（不适用 CAPE）' }, { value: 'Section122', label: 'Section 122（不适用 CAPE）' }] },

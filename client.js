@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): 3a9cfe4d2d531fcc
+ * Source SHA-256 (prefix): 7d283a21356bb7d9
  *
  * dsh-fintax v0.9.2 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -1215,7 +1215,8 @@ window.__ModuleLoader__.load({
         advancedFields: [
           { key: 'monthlyVolume', label: '月销量（件，默认 1000）', enLabel: 'Monthly Volume (units)', def: '2000' },
           { key: 'ddpClearanceAmortizedUsd', label: '9810 清关/MPF/HMF 分摊（USD）', enLabel: '9810 Clearance Amortized (USD)', def: '0.3' },
-          { key: 'apply2027FbaHike', label: '直接计入 2027-01-15 FBA 敏感度涨价', enLabel: 'Include 2027-01-15 FBA Delta', type: 'bool', def: false },
+          { key: 'apply2027FbaHike', label: '2027-01-15 FBA 费用敏感度', enLabel: '2027-01-15 FBA Delta Mode', type: 'select', def: '',
+            options: [{ value: '', label: '按入境日自动试算', enLabel: 'Auto by Entry Date' }, { value: 'true', label: '明确计入', enLabel: 'Include' }, { value: 'false', label: '明确不计入', enLabel: 'Exclude' }] },
           { key: 'fba2027DeltaUsd', label: '2027 FBA 单件涨价幅度（默认 $0.19 全盘平均假设，可覆盖）', enLabel: '2027 FBA Unit Fee Delta (USD)', def: '0.19' },
           { key: 'ieepaPaidUsd', label: '已缴拟申报 CAPE 退税金额（USD，可选）', enLabel: 'Paid Tariff for CAPE Estimate (USD)', def: '' },
           { key: 'tariffProgram', label: '关税项目（须显式选择，仅 IEEPA 适用 CAPE）', enLabel: 'Tariff Program (explicit)', type: 'select', def: '', options: [{ value: '', label: '请选择实缴税种（未选不放行）' }, { value: 'IEEPA', label: 'IEEPA（适用窗口内 CAPE 退税）' }, { value: 'Section301', label: 'Section 301（不适用 CAPE）' }, { value: 'Section232', label: 'Section 232（不适用 CAPE）' }, { value: 'Section122', label: 'Section 122（不适用 CAPE）' }] },
@@ -3287,14 +3288,36 @@ window.__ModuleLoader__.load({
       if (code === 'eu_low_value_parcel' && result.breakdown) {
         const b = result.breakdown
         const planCmp = b.planComparison || {}
+        const wh = planCmp.euWarehouse || null
+        const sunkFee = result.returnSunkHandlingFeeEur ?? b.returnSunkCosts?.returnSunkHandlingFeeEur ?? 0
+        if (result.exceeds150Threshold) {
+          return h(
+            'div',
+            { className: 'ftx-calc-compare' },
+            h(
+              'div',
+              { className: 'ftx-chain-cell warn' },
+              h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? '超 €150 已知处理费（无 €3 临时关税）' : 'Over €150 Known Handling Fee'),
+              h('b', { className: 'ftx-num', style: { fontSize: 17, color: 'var(--ftx-p1-fg)' } }, `€${result.euHandlingFeeEur ?? '—'}`),
+              h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? `€3 临时关税 €0｜退货沉没 €${sunkFee}｜常规从价关税待另算，暂停直邮净利比价` : `€3 temp duty €0 | Return sunk €${sunkFee} | Regular MFN duty required`),
+            ),
+            h(
+              'div',
+              { className: `ftx-chain-cell${wh?.configured ? ' ok' : ''}` },
+              h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? (wh?.configured ? '欧盟海外仓一般贸易净利' : '后续核对路径（非低值直邮）') : (wh?.configured ? 'EU Warehouse General Trade Net' : 'Next Step (Non-Low-Value)')),
+              h('b', { className: 'ftx-num', style: { fontSize: 16 } }, wh?.configured ? `€${wh.netProfitEur}` : (isZh ? '转一般贸易清关 / 欧盟海外仓' : 'General Trade / EU Warehouse')),
+              h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, wh?.configured
+                ? (isZh ? `毛利率 ${wh.netMarginPct}%｜一般贸易关税 €${wh.bulkCustomsDutyEur}（不受 €150 限制）` : `Margin ${wh.netMarginPct}% | MFN duty €${wh.bulkCustomsDutyEur}`)
+                : (isZh ? '展开高级参数填入欧盟海外仓成本，可直接测算一般贸易单件净利' : 'Enter EU warehouse costs in advanced options to model general-trade margin')),
+            ),
+          )
+        }
         const mixed = planCmp.mixedDirect || {}
         const splitByHs = planCmp.splitParcelByHsDirect || null
         const singleHs = planCmp.singleHsDirect || {}
-        const wh = planCmp.euWarehouse || null
         const rp = b.reversePricing?.mixedDirect || null
         const levyTotal = result.euCustomsLevyTotalEur ?? b.customsLevies?.totalCustomsLevyEur ?? '—'
         const mixedProfit = result.netProfitEur ?? mixed.netProfitEur ?? '—'
-        const sunkFee = result.returnSunkHandlingFeeEur ?? b.returnSunkCosts?.returnSunkHandlingFeeEur ?? 0
         const rawMinMain = toFiniteOrNull(rp?.minSellingPriceEur)
         const rawMinCeil = toFiniteOrNull(rp?.minSellingPriceCeilEur)
         const minPriceEur = rawMinMain !== null && rawMinCeil !== null
@@ -3531,7 +3554,7 @@ window.__ModuleLoader__.load({
           return h('select', { value: vals[f.key] ? 'true' : 'false', onChange: (e) => setField(f.key, e.target.value === 'true'), className: 'ftx-input' }, h('option', { value: 'true' }, isZh ? '是' : 'Yes'), h('option', { value: 'false' }, isZh ? '否' : 'No'))
         }
         if (f.type === 'select') {
-          return h('select', { value: String(vals[f.key] ?? f.def ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, ...(f.options || []).map((opt) => h('option', { key: opt.value, value: opt.value }, opt.label)))
+          return h('select', { value: String(vals[f.key] ?? f.def ?? ''), onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' }, ...(f.options || []).map((opt) => h('option', { key: opt.value, value: opt.value }, (!isZh && opt.enLabel) ? opt.enLabel : opt.label)))
         }
         if (f.type === 'date') {
           return h('input', { type: 'date', value: vals[f.key] ?? '', onChange: (e) => setField(f.key, e.target.value), className: 'ftx-input' })
@@ -3660,7 +3683,7 @@ window.__ModuleLoader__.load({
                 h('h2', null, isZh ? '计算结果' : 'Result'),
                 h(ConfidenceBadge, { kind: 'sure', isZh }),
               ),
-              h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
+              h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
               renderV9ResultCards({ code: sc.code, result, isZh }),
               h(
                 'div',
