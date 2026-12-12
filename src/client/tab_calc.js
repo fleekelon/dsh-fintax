@@ -292,6 +292,8 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
   const formatHeadline = (r) => {
     if (!r) return ''
     if (r.summaryLine) return r.summaryLine
+    if (r.taxPayable === null || r.taxAmount === null || r.taxRefund === null) return isZh ? '待核' : 'Pending'
+    if (!isZh && r.taxAmount !== undefined) return `Net ${r.netAmount} CNY, VAT ${r.taxAmount} CNY, gross ${r.grossAmount} CNY`
     if (r.taxRefund !== undefined) return `应退增值税 ${r.taxRefund} 元，征退差转成本 ${r.nonRefundableToCost} 元`
     if (r.afterTax !== undefined) return `应纳个税 ${r.taxPayable} 元（实际税负 ${r.effectiveRate}），税后到手 ${r.afterTax} 元`
     if (r.taxAmount !== undefined) return `不含税额 ${r.netAmount} 元，税额 ${r.taxAmount} 元，价税合计 ${r.grossAmount} 元`
@@ -410,7 +412,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
             h('h2', null, isZh ? '计算结果' : 'Result'),
             h(ConfidenceBadge, { kind: 'sure', isZh }),
           ),
-          h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
+          h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true || result.withinLimit === false) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
           renderV9ResultCards({ code: sc.code, result, isZh }),
           h(
             'div',

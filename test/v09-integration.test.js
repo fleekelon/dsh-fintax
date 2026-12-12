@@ -382,11 +382,19 @@ test('v0.9 集成 5：v4 归档字段落盘 + /history/annual (JSON/HTML/MD) + /
   assert.equal(conflictReassign.statusCode, 409)
   assert.equal(conflictReassign.json.conflict, true)
 
-  const forceReassign = await mockApiCall(handler, 'POST', '/api/fintax/history/reassign', {
+  const forcePatch = {
     archiveId: unclaimedCollision.id,
     entityLabel: '深圳星海跨境科技有限公司',
     shopLabel: 'Amazon-US主店',
     force: true,
+  }
+  const blind = await mockApiCall(handler, 'POST', '/api/fintax/history/reassign', forcePatch)
+  assert.equal(blind.statusCode, 409)
+  assert.equal(blind.json.conflictType, 'revision_conflict')
+  const forceReassign = await mockApiCall(handler, 'POST', '/api/fintax/history/reassign', {
+    ...forcePatch,
+    expectedRevision: conflictReassign.json.target.revision,
+    expectedCollisions: conflictReassign.json.conflicts.map(({ id, revision }) => ({ id, revision })),
   })
   assert.equal(forceReassign.statusCode, 200)
   assert.equal(forceReassign.json.overwritten, true)

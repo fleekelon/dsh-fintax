@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): 7d283a21356bb7d9
+ * Source SHA-256 (prefix): d79b5253a7961894
  *
  * dsh-fintax v0.9.2 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -960,8 +960,8 @@ window.__ModuleLoader__.load({
           { key: 'refundReversal', label: '客户退款冲回（元）', def: '0' },
           { key: 'platformFeeRebate', label: '平台手续费返还（元）', def: '0' },
           { key: 'subsidyReversal', label: '平台补贴/赔付冲回（元）', def: '0' },
-          { key: 'subsidiesIncludedInGross', label: '上述毛额已含本次填写的补贴', type: 'bool', def: true },
-          { key: 'withheldTaxIncludedInGross', label: '上述毛额已含本次填写的境外代扣税', type: 'bool', def: true },
+          { key: 'subsidiesIncludedInGross', label: '上述毛额已含本次填写的补贴', type: 'bool', def: false },
+          { key: 'withheldTaxIncludedInGross', label: '上述毛额已含本次填写的境外代扣税', type: 'confirmation', def: '' },
           { key: 'selfRemitTaxNet', label: '非代扣待自申报税净额（元）', def: '0' },
           { key: 'reserveChange', label: '准备金净变动（+冻结/-释放）', def: '0' },
           { key: 'principalRole', label: '会计主体责任角色', type: 'select', def: 'principal', options: [{ value: 'principal', label: '主要责任人（总额法）' }, { value: 'agent', label: '代理人（净额法）' }] },
@@ -1077,8 +1077,8 @@ window.__ModuleLoader__.load({
         fields: [
           { key: 'purchaseGrossCny', label: '含税采购金额（元，如 113）', def: '113' },
           { key: 'exportFobCny', label: '出口离岸价 FOB（元，如 135.60）', def: '135.60' },
-          { key: 'oldRebateRate', label: '原出口退税率（如电池 0.06 / 光伏 0.13）', def: '0.06' },
-          { key: 'newRebateRate', label: '调整后退税率（归零填 0 / 新能源车填 0.09）', def: '0' },
+          { key: 'oldRebateRate', label: '原出口退税率（如电池 0.06 / 光伏 0.13）', def: '' },
+          { key: 'newRebateRate', label: '调整后退税率（留空按已知分期，未指定默认 0）', def: '' },
           { key: 'isConsumptionTaxItem', label: '属 2026#20 列明应税电池/光伏电池', type: 'bool', def: false },
           { key: 'isFinishedPowerBank', label: '为成品充电宝（用电充电系统，不在电池消费税范围）', type: 'bool', def: false },
         ],
@@ -3565,6 +3565,8 @@ window.__ModuleLoader__.load({
       const formatHeadline = (r) => {
         if (!r) return ''
         if (r.summaryLine) return r.summaryLine
+        if (r.taxPayable === null || r.taxAmount === null || r.taxRefund === null) return isZh ? '待核' : 'Pending'
+        if (!isZh && r.taxAmount !== undefined) return `Net ${r.netAmount} CNY, VAT ${r.taxAmount} CNY, gross ${r.grossAmount} CNY`
         if (r.taxRefund !== undefined) return `应退增值税 ${r.taxRefund} 元，征退差转成本 ${r.nonRefundableToCost} 元`
         if (r.afterTax !== undefined) return `应纳个税 ${r.taxPayable} 元（实际税负 ${r.effectiveRate}），税后到手 ${r.afterTax} 元`
         if (r.taxAmount !== undefined) return `不含税额 ${r.netAmount} 元，税额 ${r.taxAmount} 元，价税合计 ${r.grossAmount} 元`
@@ -3683,7 +3685,7 @@ window.__ModuleLoader__.load({
                 h('h2', null, isZh ? '计算结果' : 'Result'),
                 h(ConfidenceBadge, { kind: 'sure', isZh }),
               ),
-              h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
+              h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true || result.withinLimit === false) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
               renderV9ResultCards({ code: sc.code, result, isZh }),
               h(
                 'div',
@@ -3743,7 +3745,9 @@ window.__ModuleLoader__.load({
     function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenIma }) {
       const [year, setYear] = useState('2026')
       const [entityKey, setEntityKey] = useState('')
-      const [summary, setSummary] = useState(null)
+      const [loadedSummary, setSummary] = useState(null)
+      const summary = String(loadedSummary?.year) === year &&
+        (loadedSummary.filters?.entityKey || '') === entityKey ? loadedSummary : null
       const [historyList, setHistoryList] = useState([])
       const [busy, setBusy] = useState(false)
       const [exportMenuOpen, setExportMenuOpen] = useState(false)
@@ -3879,6 +3883,7 @@ window.__ModuleLoader__.load({
               ...(usTxnTrim !== origUsStr ? { usTransactionCount: usTxnTrim === '' ? null : Number(usTxnTrim) } : {}),
               expectedRevision: reassignTarget.revision || undefined,
               force,
+            ...(force ? { expectedCollisions: (reassignConflict?.conflicts || []).map(({ id, revision }) => ({ id, revision })) } : {}),
             }),
           })
           if (!req.isCurrent()) return
@@ -3931,14 +3936,16 @@ window.__ModuleLoader__.load({
       }
 
       const years = [...new Set(['2025', '2026', '2027', ...historyList.map((x) => String(x.month || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y))])].sort()
-      const entities = summary?.availableEntities || []
+      const entities = (String(loadedSummary?.year) === year ? loadedSummary?.availableEntities : null) || []
       const entityLabelCounts = new Map()
       for (const ent of entities) entityLabelCounts.set(ent.entityLabel, (entityLabelCounts.get(ent.entityLabel) || 0) + 1)
       const cards = summary?.threeJurisdictions?.cards || []
       const quarters = summary?.quarters || []
       const byEntity = Array.isArray(summary?.byEntity) ? summary.byEntity : []
-      const passedCards = cards.filter((c) => c.status === 'ok' || c.status === 'not_applicable').length
-      const annualDeadline = getNextFilingDeadline(summary?.deadlineDate)
+      const passedCards = cards.filter((c) => c.status === 'ok' || (c.status === 'not_applicable' && c.dataComplete === true && summary?.annual?.snapshotCount > 0)).length
+      const targetDate = summary?.deadlineDate || `${Number(year) + 1}-01-31`
+      const annualDeadline = getNextFilingDeadline(targetDate)
+      const past = annualDeadline.dateStr !== targetDate
 
       const displayArchives = historyList
         .filter((it) => {
@@ -4028,7 +4035,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'ftx-hero-copy' },
-            h('h2', { className: 'ftx-hero-title' }, isZh ? '离 ' : 'Filing ', h('span', { className: 'ftx-nowrap ftx-num' }, annualDeadline.dateStr), isZh ? ` 报送还有 ${annualDeadline.daysLeft} 天` : ` in ${annualDeadline.daysLeft} days`),
+            h('h2', { className: 'ftx-hero-title' }, past ? (isZh ? '报送节点 ' : 'Filing ') : (isZh ? '离 ' : 'Filing '), h('span', { className: 'ftx-nowrap ftx-num' }, targetDate), past ? (isZh ? ' 已过' : ' has passed') : isZh ? ` 报送还有 ${annualDeadline.daysLeft} 天` : ` in ${annualDeadline.daysLeft} days`),
             h('p', { className: 'ftx-hero-sub' }, summary ? (isZh ? `${summary.scopeLabel}，三地报送自检已通过 ${passedCards} / ${cards.length || 3} 项` : `${summary.scopeLabel} · ${passedCards} / ${cards.length || 3} jurisdiction checks passed`) : (isZh ? '按自然年汇总 Q1–Q4 归档与全球三地报送自检' : 'Calendar-year Q1–Q4 summary and 3-jurisdiction filing check')),
           ),
         ),

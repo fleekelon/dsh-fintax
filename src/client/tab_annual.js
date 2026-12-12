@@ -22,7 +22,9 @@ function buildAnnualQuery(params) {
 export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenIma }) {
   const [year, setYear] = useState('2026')
   const [entityKey, setEntityKey] = useState('')
-  const [summary, setSummary] = useState(null)
+  const [loadedSummary, setSummary] = useState(null)
+  const summary = String(loadedSummary?.year) === year &&
+    (loadedSummary.filters?.entityKey || '') === entityKey ? loadedSummary : null
   const [historyList, setHistoryList] = useState([])
   const [busy, setBusy] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
@@ -158,6 +160,7 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
           ...(usTxnTrim !== origUsStr ? { usTransactionCount: usTxnTrim === '' ? null : Number(usTxnTrim) } : {}),
           expectedRevision: reassignTarget.revision || undefined,
           force,
+        ...(force ? { expectedCollisions: (reassignConflict?.conflicts || []).map(({ id, revision }) => ({ id, revision })) } : {}),
         }),
       })
       if (!req.isCurrent()) return
@@ -210,14 +213,16 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
   }
 
   const years = [...new Set(['2025', '2026', '2027', ...historyList.map((x) => String(x.month || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y))])].sort()
-  const entities = summary?.availableEntities || []
+  const entities = (String(loadedSummary?.year) === year ? loadedSummary?.availableEntities : null) || []
   const entityLabelCounts = new Map()
   for (const ent of entities) entityLabelCounts.set(ent.entityLabel, (entityLabelCounts.get(ent.entityLabel) || 0) + 1)
   const cards = summary?.threeJurisdictions?.cards || []
   const quarters = summary?.quarters || []
   const byEntity = Array.isArray(summary?.byEntity) ? summary.byEntity : []
-  const passedCards = cards.filter((c) => c.status === 'ok' || c.status === 'not_applicable').length
-  const annualDeadline = getNextFilingDeadline(summary?.deadlineDate)
+  const passedCards = cards.filter((c) => c.status === 'ok' || (c.status === 'not_applicable' && c.dataComplete === true && summary?.annual?.snapshotCount > 0)).length
+  const targetDate = summary?.deadlineDate || `${Number(year) + 1}-01-31`
+  const annualDeadline = getNextFilingDeadline(targetDate)
+  const past = annualDeadline.dateStr !== targetDate
 
   const displayArchives = historyList
     .filter((it) => {
@@ -307,7 +312,7 @@ export function AnnualArchiveTab({ active, localResetNonce = 0, t, isZh, onOpenI
       h(
         'div',
         { className: 'ftx-hero-copy' },
-        h('h2', { className: 'ftx-hero-title' }, isZh ? '离 ' : 'Filing ', h('span', { className: 'ftx-nowrap ftx-num' }, annualDeadline.dateStr), isZh ? ` 报送还有 ${annualDeadline.daysLeft} 天` : ` in ${annualDeadline.daysLeft} days`),
+        h('h2', { className: 'ftx-hero-title' }, past ? (isZh ? '报送节点 ' : 'Filing ') : (isZh ? '离 ' : 'Filing '), h('span', { className: 'ftx-nowrap ftx-num' }, targetDate), past ? (isZh ? ' 已过' : ' has passed') : isZh ? ` 报送还有 ${annualDeadline.daysLeft} 天` : ` in ${annualDeadline.daysLeft} days`),
         h('p', { className: 'ftx-hero-sub' }, summary ? (isZh ? `${summary.scopeLabel}，三地报送自检已通过 ${passedCards} / ${cards.length || 3} 项` : `${summary.scopeLabel} · ${passedCards} / ${cards.length || 3} jurisdiction checks passed`) : (isZh ? '按自然年汇总 Q1–Q4 归档与全球三地报送自检' : 'Calendar-year Q1–Q4 summary and 3-jurisdiction filing check')),
       ),
     ),

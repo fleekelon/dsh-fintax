@@ -413,8 +413,14 @@ test('v0.9 一键认领/重分配待认领主体：防串账 409 冲突保护、
   assert.equal(collided.existing.id, unclaimed1.id)
   assert.equal(store.load().length, 2)
 
-  // 3) 传 force: true 安全覆盖旧冲突档并记录 overwrittenIds 与审计时间戳
+  // 覆盖前须确认原档版本和所有冲突档的版本。
+  const blind = reassignArchiveEntity(store, unclaimed2.id, { entityKey: 'sz_xinghai', shopKey: 'amz_us', force: true })
+  assert.equal(blind.statusCode, 409)
+  assert.equal(blind.conflictType, 'revision_conflict')
+  assert.equal(store.load().length, 2)
   const forced = reassignArchiveEntity(store, unclaimed2.id, {
+    expectedRevision: collided.target.revision,
+    expectedCollisions: collided.conflicts.map(({ id, revision }) => ({ id, revision })),
     entityKey: 'sz_xinghai',
     entityLabel: '深圳星海贸易有限公司',
     shopKey: 'amz_us',

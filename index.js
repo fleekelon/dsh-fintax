@@ -796,7 +796,7 @@ export function createFintaxApiHandler({ getConnection, parseCacheOptions } = {}
         for (const key of [
           'entityKey', 'entityLabel', 'entityName', 'shopKey', 'shopLabel', 'storeScope',
           'vatTaxpayerType', 'citAssessedMode', 'euOrderCount', 'usTransactionCount',
-          'euSalesEur', 'usSalesUsd', 'declaredVatSalesCny', 'force', 'expectedRevision',
+          'euSalesEur', 'usSalesUsd', 'declaredVatSalesCny', 'force', 'expectedRevision', 'expectedCollisions',
         ]) {
           if (Object.hasOwn(body, key) && body[key] !== undefined) patch[key] = body[key]
         }
