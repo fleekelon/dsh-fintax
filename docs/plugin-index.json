@@ -15,6 +15,12 @@
       "icon": "https://raw.githubusercontent.com/fleekelon/dsh-fintax/main/assets/icon.svg",
       "versions": [
         {
+          "version": "0.9.3",
+          "publishTimestamp": 1797051300,
+          "source": { "type": "npm" },
+          "engines": { "dsh": ">=0.2.1-rc.2 <1.0.0" }
+        },
+        {
           "version": "0.9.2",
           "publishTimestamp": 1796186400,
           "source": { "type": "npm" },

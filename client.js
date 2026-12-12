@@ -2,9 +2,9 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): d79b5253a7961894
+ * Source SHA-256 (prefix): d6d07b8c3a6a8178
  *
- * dsh-fintax v0.9.2 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
+ * dsh-fintax v0.9.3 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
  * 挂载槽位：sidebar.panellist + main、settings.section.icon、settings.section。
  */
@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'settings.fintax'
     const PANEL_ID = 'dsh-fintax'
-    const CLIENT_VERSION = '0.9.2'
+    const CLIENT_VERSION = '0.9.3'
     const inject = ['slots', 'locale']
 
     const DEMO_FX = {

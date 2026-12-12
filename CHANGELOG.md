@@ -2,6 +2,23 @@
 
 All notable changes to `dsh-fintax` will be documented in this file.
 
+## [0.9.3] - 2026-12-12
+
+### Fixed (Cross-Border Policy Sync, Full-Repo Red-Team Audit & 65 Regression Tests)
+- **Cross-Border Engines & 2026-12-12 Policy Calibration (`lib/calc_crossborder.js`, `src/client/calc_specs.js`, `src/client/tab_calc.js`, `skills/fintax-crossborder-check/SKILL.md`)**:
+  - `eu_low_value_parcel`: stopped charging `€3 × HS lines` temporary low-value duty when intrinsic value exceeds `€150` while preserving `€2 × HS lines` handling fee per Reg (EU) 2026/2108 & 2026/2152, returning `null` for direct-mail total levy/net profit (preventing unknown regular duty from silently defaulting to zero) while keeping EU overseas-warehouse general-trade profit calculations intact.
+  - `us_t86_vs_9810_ddp`: upgraded `apply2027FbaHike` to a 3-state control (auto by `entryDate >= 2027-01-15` / explicitly on / explicitly off) so `null`/`""`/`undefined` consistently trigger date-based estimation without UI default conflicts; refreshed `91 FR 69977` FIOR (`19 CFR §110.2(b)`), `91 FR 78284` Section 301 proposed actions, and `CIT 26-01088 Doc.74` CAPE status notes.
+  - `fba_mixed_procurement_split`: switched Plan C vs Plan B recommendation threshold to cent-rounded `round2(deltaAllInvoicedVsSplitCny) > 0` to eliminate 1-cent floating-point flips and hardcoded plan tags.
+- **Archive Integrity, Strict Optimistic Locking & 3-Jurisdiction Reporting (`lib/history_core.js`, `lib/archive_kpis.js`, `lib/annual_report.js`, `lib/local_store.js`, `index.js`, `src/client/tab_annual.js`)**:
+  - Fixed `importArchiveBackup` (`merge_overwrite`) duplicate business-key records across entity reassignments (R01) and hardened `reassignArchiveEntity` to require both `expectedRevision` and complete matching `expectedCollisions` for conflict overrides (disallowing bare `force: true` blind overwrites, returning HTTP `409 revision_conflict`, R02).
+  - Unified US 1099-K site-priority attribution across `archive_kpis.js` and `history_core.js` (`usSalesScope`), fixed cross-entity mixing, UK/EU DAC7 isolation, null-to-zero currency coercion, entity-switch dropdown retention without stale summary flicker, and added bounded retry (up to 3 retries / 60ms cap) for transient Windows `EPERM` archive renames while preserving the previous snapshot on failure.
+- **Deterministic Calculators & Input Guards (`lib/calc.js`, `lib/calc_extra.js`, `lib/calc_shared.js`, `src/client/calc_specs_base.js`, `src/client/tab_calc.js`)**:
+  - Fixed `export_rebate_cancel_impact` `pv_general` zero-rate normalization across dated/undated and transition-period paths, `cross_border_import` over-5,000 limit gating & UI warning highlight, `annual_bonus_iit` 1-cent tie edge, `export_rebate_manufacturer` input credit cap, `export_invoice_breakeven` zero-input guard, and finite/overflow/scientific-notation validation in `calc_shared.js`.
+- **17-Channel Statement Parsing, Stage 3 Bank Receipts & XLSX Hardening (`lib/bank_receipt.js`, `lib/statement_core.js`, `lib/statement_shared.js`, `lib/platforms_v8.js`, `lib/platforms_v9.js`)**:
+  - Fixed bank receipt debit indicators (`借方`/`支`) being misclassified as credits (B01), subtotal row variants (`合计：`/`本页合计`/`总计:`) double-counting credits (B03), cross-month same-account return-wire freeze detection (B04), and unified personal-account spoofing defense (`张三（对公户）`, `张三公司一般户`, `Business Account`) across both bank receipts and wallet parsers without false-blocking legitimate corporate accounts like `XX科技有限公司基本户` (B02).
+  - Fixed VND/IDR single-group thousand-separator undercounting (`300.000` -> `300`, S01), XLSX styled empty-cell column shifting & date-style misdetection (X02), quadratic unclosed-tag XLSX parsing (`3.7s -> <25ms`, X01), and Amazon 2027 fee false matches on order product titles (A01).
+- **Verification**: Added 65 durable regression tests (`test/audit-wave1.test.js`, `test/audit-wave2.test.js`, `test/audit-local-write.test.js`); `309 pass / 0 fail / 1 skipped`, deterministic `client.js` verified (`0` third-party dependencies).
+
 ## [0.9.2] - 2026-12-02
 
 ### Changed (Scheme C "Calm Workbench" UI Redesign — Frontend Only)
