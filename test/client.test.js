@@ -1073,7 +1073,7 @@ test('Scheme C P0/P1 invariants: verbatim engine wording, no hardcoded DEMO_FX o
 test('Wave2A: annual tab auto-infers 2027 when history contains 2027-01 and provides Back-to-2026 quick button', async (t) => {
   const annualQueries = []
   const ui = workbenchEx((path) => {
-    if (path.endsWith('/status')) return response({ version: '0.9.3' })
+    if (path.endsWith('/status')) return response({ version: '0.9.4' })
     if (path.includes('/history/annual')) {
       annualQueries.push(path)
       const is2027 = path.includes('year=2027')

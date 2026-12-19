@@ -2,6 +2,16 @@
 
 All notable changes to `dsh-fintax` will be documented in this file.
 
+## [0.9.4] - 2026-12-19
+
+### Fixed (Red-Team Verified Bug Fixes & Regression Suite)
+- **Stage 3 Bank Receipt Debit Reversal Currency Fail-Closed (`lib/bank_receipt.js`)**: Reused the credit row's fail-closed `currency` and `blankCurrency` logic on `debitReversals` so blank or unrecognized currencies record `'UNKNOWN'` instead of silently defaulting to `'CNY'`. Updated `hitByKeywordReversal` so unknown-currency debit reversals conservatively freeze matching foreign-currency receipts while still skipping explicitly mismatched currencies (e.g., explicit `CNY` vs explicit `USD`).
+- **ZIP Inner Entry Basename Routing (`lib/statement_core.js`)**: Passed `pathBasename(subName)` (rather than the outer archive name) into both `readTabularSheetsFromBuffer` and `parseLoadedSheets`, restoring filename-hinted channel/site/bank detection inside `.zip` bundles (e.g., `PingPong_USD_202611.csv`, `Lazada_MY_202611.csv`) while preserving path-traversal stripping.
+- **Rolling 12m Trend Report `entityKey` Alignment (`lib/history_core.js`, `lib/report_core.js`)**: Added `activeEntityKey`, `activeEntityLabel`, and `activeEntityMode` to `computeRolling12m` (keeping `activeEntity` backward-compatible) and aligned `renderRollingTrendReportHtml` to match by `entityKey`/`entityName`/`unclaimed` identically to KPI aggregation, rendering friendly entity labels and isolating distinct entities sharing the same name.
+- **Lazada Standalone WHT Double-Counting (`lib/platforms_v9.js`)**: Evaluated dedicated `Withholding Tax` rows before generic `whtCol` accrual, charging `netAmt !== 0n ? -netAmt : -whtCol` once (avoiding double counting when `WHT included in Amount` is populated while still falling back when `Amount` is zero and keeping WHT accrual intact on ordinary order rows).
+- **Consumption Tax `cmaRiskExtraTax` in `taxPayable` (`lib/calc_extra.js`)**: Fixed `directConsumptionTaxPayable` when `purchasePriceIncludesConsumptionTax` is `true` to include non-embedded `cmaRiskExtraTax` rather than zeroing it out.
+- **Verification**: Added 5 regression tests covering positive & negative boundaries (`test/v094-redteam-fixes.test.js`); `314 pass / 0 fail / 1 skipped`, deterministic `client.js` verified.
+
 ## [0.9.3] - 2026-12-12
 
 ### Fixed (Cross-Border Policy Sync, Full-Repo Red-Team Audit & 65 Regression Tests)

@@ -89,7 +89,7 @@ export function assembleClientBundle() {
     ` * Modules (${CLIENT_MODULES.length}): ${CLIENT_MODULES.join(', ')}`,
     ` * Source SHA-256 (prefix): ${sourceHash}`,
     ' *',
-    ' * dsh-fintax v0.9.3 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。',
+    ' * dsh-fintax v0.9.4 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。',
     ' * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。',
     ' * 挂载槽位：sidebar.panellist + main、settings.section.icon、settings.section。',
     ' */',
