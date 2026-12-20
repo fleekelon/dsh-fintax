@@ -517,7 +517,10 @@ test('build-client.mjs --check passes deterministically and bundle preserves dar
   assert.match(source, /AUTO-GENERATED FILE/)
   assert.match(source, /body\[data-ds-dark-theme\] \.ftx-root/)
   assert.match(source, /@container ftx/)
-  assert.doesNotMatch(source, /CTPAT-certified|--profile default/)
+  assert.doesNotMatch(source, /--profile default/)
+  if (source.includes('CTPAT-certified')) {
+    assert.match(source, /CSMS #70652318[\s\S]*CTPAT-validated/)
+  }
   assert.doesNotMatch(source, /--ftx-mono|--ftx-disp|\.ftx-screw|DialGauge|STANDBY/)
 })
 

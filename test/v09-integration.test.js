@@ -535,7 +535,9 @@ test('v0.9 集成 7：50,000 行 Amazon 性能不退化 + Track D 全量口径�
   ]) {
     const content = readFileSync(new URL(rel, import.meta.url), 'utf8')
     assert.equal(content.includes('--profile default'), false, `${rel} 不得含 --profile default`)
-    assert.equal(content.includes('CTPAT-certified'), false, `${rel} 不得含 CTPAT-certified`)
+    if (content.includes('CTPAT-certified')) {
+      assert.ok(content.includes('CSMS #70652318') && content.includes('CTPAT-validated'), `${rel} 仅可在 CSMS #70652318 过渡缓冲期语境提及 CTPAT-certified 且须保留终态 CTPAT-validated`)
+    }
     assert.equal(/(?:>=|≥)\s*500\s*万/.test(content), false, `${rel} 不得将一般纳税人门槛误写为 >=500 万`)
     assert.equal(/充电宝[^。\n]{0,12}恢复征收|对成品充电宝征收消费税/.test(content), false, `${rel} 不得含错误充电宝消费税口径`)
     assert.equal(/借方科目|贷方科目|借：应收账款|一表通母表公式|VLOOKUP\(|SUMIFS\(/.test(content), false, `${rel} 含护城河禁词`)

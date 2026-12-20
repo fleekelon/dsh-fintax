@@ -450,7 +450,9 @@ test('v0.8.6 口径与护城河门禁：零错误电池口径、零 --profile de
   for (const rel of files) {
     const content = readFileSync(new URL(rel, import.meta.url), 'utf8')
     assert.equal(content.includes('--profile default'), false, `${rel} 不得含 --profile default`)
-    assert.equal(content.includes('CTPAT-certified'), false, `${rel} 应使用 CTPAT-validated`)
+    if (content.includes('CTPAT-certified')) {
+      assert.ok(content.includes('CSMS #70652318') && content.includes('CTPAT-validated'), `${rel} 仅可在 CSMS #70652318 过渡缓冲期语境提及 CTPAT-certified 且须保留终态 CTPAT-validated`)
+    }
     assert.equal(/充电宝[^。\n]{0,12}恢复征收|对成品充电宝征收消费税/.test(content), false, `${rel} 含错误充电宝消费税口径`)
     assert.equal(/借方科目|贷方科目|借：应收账款|VLOOKUP\(|SUMIFS\(/.test(content), false, `${rel} 含私域护城河敏感内容`)
   }

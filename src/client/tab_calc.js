@@ -116,6 +116,7 @@ function renderV9ResultCards({ code, result, isZh }) {
     const ieepa = result.breakdown?.ieepaRefund || null
     const fior = result.breakdown?.fiorCtpatCompliance || null
     const fiorBlocked = fior?.clearanceBlocked === true
+    const fiorGraceWarning = !fiorBlocked && fior?.fiorGracePeriod === true && fior?.fiorCtpatCompliant === false
     const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
     const type11Ineligible = result.type11Eligible === false || result.breakdown?.type11Direct?.type11Eligible === false
     const t11Profit = result.type11NetProfitUsd ?? result.summary?.type11NetProfitUsd ?? result.breakdown?.type11Direct?.netProfitUsd ?? '—'
@@ -154,18 +155,29 @@ function renderV9ResultCards({ code, result, isZh }) {
       ),
       h(
         'div',
-        { className: 'ftx-notice', style: fiorBlocked ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' } : undefined },
+        {
+          className: 'ftx-notice',
+          style: fiorBlocked
+            ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' }
+            : fiorGraceWarning
+              ? { borderColor: 'var(--ftx-p1-line)', background: 'var(--ftx-p1-bg)', color: 'var(--ftx-p1-fg)' }
+              : undefined,
+        },
         h(
           'div',
           { className: 'ftx-notice-row' },
           h(Icon, { kind: 'alert', size: 16 }),
           h('span', null, fiorBlocked
             ? (isZh
-                ? 'P0 · FIOR 清关阻断：入境日已进入 2027-01-05 91 FR 69977 生效期且未满足本土 IOR / CTPAT-validated 资质要求，请先核验 CTPAT-validated 持牌报关行（111.29 延期至 2027-05-06 不顺延 FIOR）。'
-                : 'P0 · FIOR Clearance Blocked: Entry is on/after 2027-01-05 (91 FR 69977) without domestic IOR or CTPAT-validated status (111.29 deferral to 2027-05-06 does not extend FIOR).')
-            : (isZh
-                ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
-                : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).')),
+                ? 'P0 · FIOR 清关阻断（entryDate ≥ 2027-05-06）：CSMS #70652318 缓冲期已结束，ACE 已转入终态硬性拒单且未满足本土 IOR / CTPAT-validated 资质要求，请立即核验 CTPAT-validated 持牌报关行（91 FR 69977，2027-01-05 生效；111.29 延期最晚至 2027-05-06）。'
+                : 'P0 · FIOR Clearance Blocked (entryDate ≥ 2027-05-06): CSMS #70652318 grace period ended; ACE hard-rejects entries lacking domestic IOR or CTPAT-validated status (91 FR 69977 effective 2027-01-05; 111.29 max 2027-05-06).')
+            : fiorGraceWarning
+              ? (isZh
+                  ? 'P1 · FIOR 过渡缓冲期警告（CSMS #70652318，2027-01-05~05-05）：91 FR 69977 已生效申报 IOR 身份，缓冲期内 ACE 仅下发 warning 警告暂不硬性拒单，且临时允许委托 CTPAT-certified 或 CTPAT-validated 持牌报关行；须于 2027-05-05 前完成本土 IOR/无负担不动产或衔接终态 CTPAT-validated 报关行，05-06 起硬拒单。'
+                  : 'P1 · FIOR Grace Warning (CSMS #70652318, 2027-01-05 to 2027-05-05): 91 FR 69977 is effective for IOR declaration; during grace ACE issues warnings without outright rejection and temporarily allows CTPAT-certified or CTPAT-validated brokers; finalize domestic IOR or CTPAT-validated broker before 2027-05-06 hard rejection.')
+              : (isZh
+                  ? '2027-01-05 美线清关要求（91 FR 69977 + CSMS #70652318）：2027-01-05 生效首日起须申报 US/Foreign IOR 身份；01-05~05-05 为 ACE 警告缓冲期（仅发 warning 不硬拒单，临时兼容 CTPAT-certified），2027-05-06 起转入 ACE 硬性拒单及终态 CTPAT-validated 严格核验。'
+                  : '2027-01-05 US Requirement (91 FR 69977 + CSMS #70652318): Declare US/Foreign IOR from 2027-01-05; 01-05 to 05-05 is ACE warning-only grace period (CTPAT-certified temporarily allowed), shifting to hard rejection & CTPAT-validated enforcement on 2027-05-06.')),
         ),
       ),
     )

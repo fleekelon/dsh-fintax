@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { calculateCrossborder as calc, CROSSBORDER_CALC_SPECS } from '../lib/calc_crossborder.js'
+import { exportRebateCancelImpact, vatTaxpayerThreshold } from '../lib/calc_extra.js'
+import { clearImaCache, searchImaKnowledge } from '../lib/ima.js'
 import { V9_CALC_SCENARIOS, buildInitialValues } from '../src/client/calc_specs.js'
 
 test('Wave2B | EU €150 边界只切换临时关税，未配海外仓时常规税额未知禁止展示直邮利润', () => {
@@ -101,5 +104,106 @@ test('Wave2B | FBA 一分钱收益差额跨 FOB 不翻转推荐，平手保留 B
       assert.doesNotMatch(r.steps.join(' '), /推荐 · 方案 B/)
       assert.doesNotMatch(r.steps.join(' '), /少赚 0 元/)
     }
+  }
+})
+
+test('Wave2B | US FIOR CSMS #70652318 过渡缓冲期（2027-01-05~05-05 warning_only vs 05-06 起硬阻断）与 Slip Op. 26-156', () => {
+  const base = { sellingPriceUsd: 39.99, purchaseCostUsd: 8, declaredValueUsd: 10, fiorCtpatCompliant: false }
+
+  const pre = calc('us_t86_vs_9810_ddp', { ...base, entryDate: '2027-01-04' })
+  assert.equal(pre.breakdown.fiorCtpatCompliance.fiorActiveOnEntry, false)
+  assert.equal(pre.breakdown.fiorCtpatCompliance.fiorGracePeriod, false)
+  assert.equal(pre.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'pre_effective')
+  assert.equal(pre.breakdown.fiorCtpatCompliance.clearanceBlocked, false)
+  assert.equal(pre.breakdown.fiorCtpatCompliance.fiorBlocked, false)
+
+  for (const d of ['2027-01-10', '2027-05-05']) {
+    const grace = calc('us_t86_vs_9810_ddp', { ...base, entryDate: d })
+    const fior = grace.breakdown.fiorCtpatCompliance
+    assert.equal(fior.csmsGraceRef, 'CSMS #70652318')
+    assert.equal(fior.fiorActiveOnEntry, true)
+    assert.equal(fior.fiorGracePeriod, true)
+    assert.equal(fior.fiorAceEnforcement, 'warning_only')
+    assert.equal(fior.clearanceBlocked, false)
+    assert.equal(fior.fiorBlocked, false)
+    assert.equal(fior.requiredBrokerStatus, 'CTPAT-validated')
+    assert.deepEqual(fior.gracePeriodBrokerStatus, ['CTPAT-certified', 'CTPAT-validated'])
+    assert.ok(grace.warnings.some((w) => w.includes('P1') && w.includes('CSMS #70652318') && w.includes('CTPAT-certified') && w.includes('2027-05-05')))
+  }
+
+  for (const d of ['2027-05-06', '2027-05-10']) {
+    const hard = calc('us_t86_vs_9810_ddp', { ...base, entryDate: d })
+    const fior = hard.breakdown.fiorCtpatCompliance
+    assert.equal(fior.fiorActiveOnEntry, true)
+    assert.equal(fior.fiorGracePeriod, false)
+    assert.equal(fior.fiorAceEnforcement, 'reject')
+    assert.equal(fior.clearanceBlocked, true)
+    assert.equal(fior.fiorBlocked, true)
+    assert.ok(hard.warnings.some((w) => w.includes('P0') && w.includes('2027-05-06') && w.includes('clearanceBlocked=true')))
+  }
+
+  const compliantPost = calc('us_t86_vs_9810_ddp', { ...base, entryDate: '2027-05-10', fiorCtpatCompliant: true })
+  assert.equal(compliantPost.breakdown.fiorCtpatCompliance.fiorGracePeriod, false)
+  assert.equal(compliantPost.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'reject')
+  assert.equal(compliantPost.breakdown.fiorCtpatCompliance.clearanceBlocked, false)
+
+  // CIT 26-01088 Freestyle World Slip Op. 26-156 (2026-12-18) 取代 Doc. 74
+  const citRef = pre.policyRefs.find((r) => r.ref.includes('26-01088'))
+  assert.ok(citRef && citRef.ref.includes('Slip Op. 26-156') && citRef.ref.includes('2026-12-18'))
+  assert.ok(citRef.note.includes('2027-02-16') && citRef.note.includes('DOJ'))
+  const src = readFileSync(new URL('../lib/calc_crossborder.js', import.meta.url), 'utf8')
+  assert.equal(/Doc\.\s*74/.test(src), false)
+})
+
+test('Wave2B | 国内新公告衔接：税总2026年第24号新版增值税表与2026年第31号/第25号消费税', () => {
+  const deemed = exportRebateCancelImpact({
+    purchaseGrossCny: 113000,
+    exportFobCny: 135600,
+    oldRebateRate: 0.06,
+    newRebateRate: 0,
+    cancelAppliesDeemedDomesticVat: true,
+    productCategory: 'bamboo_ecig_24',
+    exportDate: '2027-04-05',
+  })
+  assert.ok(deemed.warnings.some((w) => w.includes('2026年第24号') && w.includes('新版《增值税及附加税费申报表》')))
+  assert.ok(deemed.warnings.some((w) => w.includes('2026年第31号') && w.includes('木制一次性筷子') && w.includes('2026 年第 29 号')))
+  assert.ok(deemed.policyRefs.some((p) => p.ref.includes('2026年第24号')))
+  assert.ok(deemed.policyRefs.some((p) => p.ref.includes('2026年第31号')))
+
+  const thr = vatTaxpayerThreshold({ rolling12mTaxableSales: 4_200_000 })
+  assert.ok(thr.policyRefs.some((p) => p.ref.includes('2026年第24号')))
+})
+
+test('Wave2B | IMA 新增 Dec20 短词检索锚点（70652318 / 26-156 / 2026年第24号 / 2026年第31号 / 汇发〔2026〕53号 / 1210退货）', async (t) => {
+  const saved = [process.env.IMA_CLIENT_ID, process.env.IMA_API_KEY]
+  process.env.IMA_CLIENT_ID = 'fake-client-wave2b'
+  process.env.IMA_API_KEY = 'fake-key-wave2b'
+  clearImaCache()
+  t.after(() => {
+    clearImaCache()
+    for (const [idx, key] of ['IMA_CLIENT_ID', 'IMA_API_KEY'].entries()) {
+      if (saved[idx] === undefined) delete process.env[key]
+      else process.env[key] = saved[idx]
+    }
+  })
+
+  const queries = []
+  t.mock.method(globalThis, 'fetch', (_url, init) => {
+    queries.push(JSON.parse(init.body).query)
+    return Promise.resolve(new Response(JSON.stringify({ code: 0, data: { info_list: [] } })))
+  })
+
+  const cases = [
+    ['CSMS 70652318 FIOR 过渡缓冲期到什么时候？', '70652318'],
+    ['Slip Op. 26-156 Freestyle 集体退税裁定怎么落地？', '26-156'],
+    ['国家税务总局公告2026年第24号新版增值税申报表怎么填报？', '2026年第24号'],
+    ['2026年第31号消费税后移与取消木制一次性筷子消费税怎么区分？', '2026年第31号'],
+    ['汇发〔2026〕53号文对ODI便利化与支付命令函怎么规定？', '汇发〔2026〕53号'],
+    ['海关总署公告2026年第164号1210跨关区退货全国推广怎么操作？', '1210退货'],
+  ]
+  for (const [q, expected] of cases) {
+    queries.length = 0
+    await searchImaKnowledge({ query: q, knowledge_base_id: 'kb1' }, { noCache: true, retries: 0 })
+    assert.ok(queries.slice(1).includes(expected), `查询「${q}」应触发短词锚点「${expected}」，实际=${JSON.stringify(queries.slice(1))}`)
   }
 })

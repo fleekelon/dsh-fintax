@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): d9a961fa2105bf1f
+ * Source SHA-256 (prefix): 1d991adb8fa14b13
  *
  * dsh-fintax v0.9.4 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -1198,8 +1198,8 @@ window.__ModuleLoader__.load({
         currency: 'USD',
         zh: '美线 Type 11 vs 9810 DDP 与 IEEPA/FIOR',
         en: 'US Type 11 vs 9810 DDP & IEEPA/FIOR',
-        desc: '对比美线 T86 暂停后 Type 11 直邮 vs 9810 海外仓 DDP 单件毛利（含 2027-01-15 Amazon US FBA 涨价 $0.19 敏感度），严格校验 IEEPA/CAPE 退税窗口与 ACE ACH Hold，并附 2027-01-05 FIOR+CTPAT-validated 清关红线。',
-        enDesc: 'Compares US Type 11 direct mail vs 9810 overseas warehouse DDP unit margins (with 2027-01-15 FBA +$0.19 hike sensitivity), strict IEEPA/CAPE refund gating, ACE ACH Hold alerts, and 2027-01-05 FIOR + CTPAT-validated compliance.',
+        desc: '对比美线 T86 暂停后 Type 11 直邮 vs 9810 海外仓 DDP 单件毛利（含 2027-01-15 Amazon US FBA 涨价 $0.19 敏感度），严格校验 IEEPA/CAPE 退税窗口（CIT 26-01088 Slip Op. 26-156）与 ACE ACH Hold，并附 2027-01-05 FIOR (91 FR 69977) + CSMS #70652318（01-05~05-05 ACE 警告缓冲期/临时兼容 CTPAT-certified，05-06 起硬拒单+CTPAT-validated）红线。',
+        enDesc: 'Compares US Type 11 direct mail vs 9810 overseas warehouse DDP unit margins (with 2027-01-15 FBA +$0.19 hike sensitivity), strict IEEPA/CAPE refund gating (CIT 26-01088 Slip Op. 26-156), ACE ACH Hold alerts, and 2027-01-05 FIOR (91 FR 69977) + CSMS #70652318 grace period (01-05 to 05-05 ACE warning-only / CTPAT-certified allowed; 05-06+ hard reject & CTPAT-validated).',
         fields: [
           { key: 'sellingPriceUsd', label: '商品售价（USD）', enLabel: 'Selling Price (USD)', def: '39.99' },
           { key: 'purchaseCostUsd', label: '采购成本（USD）', enLabel: 'Purchase Cost (USD)', def: '8' },
@@ -1224,7 +1224,7 @@ window.__ModuleLoader__.load({
           { key: 'entryPeriodStart', label: '缴税开始日期（YYYY-MM-DD，须与结束日配对）', enLabel: 'Entry Period Start', type: 'date', def: '' },
           { key: 'entryPeriodEnd', label: '缴税结束日期（YYYY-MM-DD，须与开始日配对）', enLabel: 'Entry Period End', type: 'date', def: '' },
           { key: 'aceAchBound', label: '已在 CBP ACE Portal 绑定 ACH 账户', enLabel: 'ACE ACH Account Bound', type: 'confirmation', def: '' },
-          { key: 'fiorCtpatCompliant', label: '已满足本土 IOR 或 CTPAT-validated 清关要求', enLabel: 'FIOR / CTPAT-validated Compliant', type: 'confirmation', def: '' },
+          { key: 'fiorCtpatCompliant', label: '已满足本土 IOR 或 CTPAT-validated（缓冲期含 certified）清关要求', enLabel: 'FIOR / CTPAT-validated (or certified in grace) Compliant', type: 'confirmation', def: '' },
         ],
         imaKeywords: ['FIOR', 'CTPAT', 'IEEPA', '美国关税', '境外进口商', 'T86', '9810'],
       },
@@ -3389,6 +3389,7 @@ window.__ModuleLoader__.load({
         const ieepa = result.breakdown?.ieepaRefund || null
         const fior = result.breakdown?.fiorCtpatCompliance || null
         const fiorBlocked = fior?.clearanceBlocked === true
+        const fiorGraceWarning = !fiorBlocked && fior?.fiorGracePeriod === true && fior?.fiorCtpatCompliant === false
         const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
         const type11Ineligible = result.type11Eligible === false || result.breakdown?.type11Direct?.type11Eligible === false
         const t11Profit = result.type11NetProfitUsd ?? result.summary?.type11NetProfitUsd ?? result.breakdown?.type11Direct?.netProfitUsd ?? '—'
@@ -3427,18 +3428,29 @@ window.__ModuleLoader__.load({
           ),
           h(
             'div',
-            { className: 'ftx-notice', style: fiorBlocked ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' } : undefined },
+            {
+              className: 'ftx-notice',
+              style: fiorBlocked
+                ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' }
+                : fiorGraceWarning
+                  ? { borderColor: 'var(--ftx-p1-line)', background: 'var(--ftx-p1-bg)', color: 'var(--ftx-p1-fg)' }
+                  : undefined,
+            },
             h(
               'div',
               { className: 'ftx-notice-row' },
               h(Icon, { kind: 'alert', size: 16 }),
               h('span', null, fiorBlocked
                 ? (isZh
-                    ? 'P0 · FIOR 清关阻断：入境日已进入 2027-01-05 91 FR 69977 生效期且未满足本土 IOR / CTPAT-validated 资质要求，请先核验 CTPAT-validated 持牌报关行（111.29 延期至 2027-05-06 不顺延 FIOR）。'
-                    : 'P0 · FIOR Clearance Blocked: Entry is on/after 2027-01-05 (91 FR 69977) without domestic IOR or CTPAT-validated status (111.29 deferral to 2027-05-06 does not extend FIOR).')
-                : (isZh
-                    ? '2027-01-05 美线清关要求：境外进口商（FIOR）须满足 CBP FIOR + CTPAT-validated 清关资质要求（111.29 延期至 2027-05-06 不顺延 FIOR 生效日）。'
-                    : '2027-01-05 US Requirement: Foreign Importers of Record (FIOR) must meet CBP FIOR + CTPAT-validated clearance requirements (111.29 deferral to 2027-05-06 does not extend FIOR).')),
+                    ? 'P0 · FIOR 清关阻断（entryDate ≥ 2027-05-06）：CSMS #70652318 缓冲期已结束，ACE 已转入终态硬性拒单且未满足本土 IOR / CTPAT-validated 资质要求，请立即核验 CTPAT-validated 持牌报关行（91 FR 69977，2027-01-05 生效；111.29 延期最晚至 2027-05-06）。'
+                    : 'P0 · FIOR Clearance Blocked (entryDate ≥ 2027-05-06): CSMS #70652318 grace period ended; ACE hard-rejects entries lacking domestic IOR or CTPAT-validated status (91 FR 69977 effective 2027-01-05; 111.29 max 2027-05-06).')
+                : fiorGraceWarning
+                  ? (isZh
+                      ? 'P1 · FIOR 过渡缓冲期警告（CSMS #70652318，2027-01-05~05-05）：91 FR 69977 已生效申报 IOR 身份，缓冲期内 ACE 仅下发 warning 警告暂不硬性拒单，且临时允许委托 CTPAT-certified 或 CTPAT-validated 持牌报关行；须于 2027-05-05 前完成本土 IOR/无负担不动产或衔接终态 CTPAT-validated 报关行，05-06 起硬拒单。'
+                      : 'P1 · FIOR Grace Warning (CSMS #70652318, 2027-01-05 to 2027-05-05): 91 FR 69977 is effective for IOR declaration; during grace ACE issues warnings without outright rejection and temporarily allows CTPAT-certified or CTPAT-validated brokers; finalize domestic IOR or CTPAT-validated broker before 2027-05-06 hard rejection.')
+                  : (isZh
+                      ? '2027-01-05 美线清关要求（91 FR 69977 + CSMS #70652318）：2027-01-05 生效首日起须申报 US/Foreign IOR 身份；01-05~05-05 为 ACE 警告缓冲期（仅发 warning 不硬拒单，临时兼容 CTPAT-certified），2027-05-06 起转入 ACE 硬性拒单及终态 CTPAT-validated 严格核验。'
+                      : '2027-01-05 US Requirement (91 FR 69977 + CSMS #70652318): Declare US/Foreign IOR from 2027-01-05; 01-05 to 05-05 is ACE warning-only grace period (CTPAT-certified temporarily allowed), shifting to hard rejection & CTPAT-validated enforcement on 2027-05-06.')),
             ),
           ),
         )
