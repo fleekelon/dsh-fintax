@@ -50,7 +50,9 @@ test('P1-1 常规光伏默认原退税率 9%，各品类生效日前不计下调
     assert.equal(r.profitDelta, 0)
   }
   assert.equal(impact({ productCategory: 'battery_22', exportDate: '2026-04-01' }).newRebateRate, 0.06)
-  assert.equal(impact({ productCategory: 'nev_67' }).oldRebateRate, 0.13)
+  const nev = impact({ productCategory: 'nev_67' })
+  assert.deepEqual([nev.oldRebateRate, nev.newRebateRate, nev.newMode, nev.fobRaiseNeeded], [0.13, 0.09, 'reduced_rebate', 4000])
+  assert.equal(impact({ productCategory: 'nev_67', newRebateRate: 0 }).newRebateRate, 0)
   const spec = getAllCalcSpecs().find((s) => s.code === 'export_rebate_cancel_impact')
   assert.match(spec.fields.find((f) => f.key === 'oldRebateRate').label, /光伏 0\.09/)
   assert.doesNotMatch(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), /光伏 0\.13/)

@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): e692db7fb57072ed
+ * Source SHA-256 (prefix): 5ff994b7b26fe511
  *
  * dsh-fintax v0.9.4 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -1077,8 +1077,8 @@ window.__ModuleLoader__.load({
         fields: [
           { key: 'purchaseGrossCny', label: '含税采购金额（元，如 113）', def: '113' },
           { key: 'exportFobCny', label: '出口离岸价 FOB（元，如 135.60）', def: '135.60' },
-          { key: 'oldRebateRate', label: '原出口退税率（留空按品类默认：电池 0.06 / 光伏 0.09）', def: '' },
-          { key: 'newRebateRate', label: '调整后退税率（留空按已知分期，未指定默认 0）', def: '' },
+          { key: 'oldRebateRate', label: '原出口退税率（留空按品类默认：电池 0.06 / 光伏 0.09 / 新能源车 0.13）', def: '' },
+          { key: 'newRebateRate', label: '调整后退税率（留空按已知分期；未填日期时新能源车 0.09、其余 0）', def: '' },
           { key: 'isConsumptionTaxItem', label: '属 2026#20 列明应税电池/光伏电池', type: 'bool', def: false },
           { key: 'isFinishedPowerBank', label: '为成品充电宝（用电充电系统，不在电池消费税范围）', type: 'bool', def: false },
         ],

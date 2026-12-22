@@ -138,8 +138,8 @@ export const BASE_CALC_SCENARIOS = [
     fields: [
       { key: 'purchaseGrossCny', label: '含税采购金额（元，如 113）', def: '113' },
       { key: 'exportFobCny', label: '出口离岸价 FOB（元，如 135.60）', def: '135.60' },
-      { key: 'oldRebateRate', label: '原出口退税率（留空按品类默认：电池 0.06 / 光伏 0.09）', def: '' },
-      { key: 'newRebateRate', label: '调整后退税率（留空按已知分期，未指定默认 0）', def: '' },
+      { key: 'oldRebateRate', label: '原出口退税率（留空按品类默认：电池 0.06 / 光伏 0.09 / 新能源车 0.13）', def: '' },
+      { key: 'newRebateRate', label: '调整后退税率（留空按已知分期；未填日期时新能源车 0.09、其余 0）', def: '' },
       { key: 'isConsumptionTaxItem', label: '属 2026#20 列明应税电池/光伏电池', type: 'bool', def: false },
       { key: 'isFinishedPowerBank', label: '为成品充电宝（用电充电系统，不在电池消费税范围）', type: 'bool', def: false },
     ],
