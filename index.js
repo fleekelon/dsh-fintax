@@ -44,6 +44,7 @@ import {
   renderDiagnosticReportMd,
   renderRollingTrendReportHtml,
   serializeSummary,
+  bankAmountText,
 } from './lib/report.js'
 import {
   buildAnnualSummary,
@@ -429,7 +430,7 @@ const FALLBACK_BASE_CALC_SPECS = Object.freeze([
   { code: 'export_invoice_breakeven', group: 'export', currency: 'CNY', zh: '供应商开票加点毛利临界', en: 'Invoice Markup Breakeven g*', desc: '对比加点拿专票走免退税 vs 综试区合规无票免税，测算盈亏临界点 g* 与税后净利。', fields: ['barePurchaseAmount', 'supplierMarkupRate', 'vatRate', 'rebateRate', 'exportRevenue'], exampleParams: { barePurchaseAmount: 1000000, supplierMarkupRate: 0.08, vatRate: 0.13, rebateRate: 0.13 }, imaKeywords: ['开票加点', '无票免税', '免退税'] },
   { code: 'cbec_return_duty_exempt', group: 'export', currency: 'CNY', zh: '2026 第16号退运免税测算', en: '2026 #16 Return Duty Exemption', desc: '核验 2026–2027 年申报跨境电商出口批次专项退运免税资格与条件。', fields: ['customsCode', 'exportValueCny', 'exportDate', 'returnDate', 'returnReason', 'inOriginalCondition', 'isFood', 'refundedExportTax', 'hasTaxCertificate'], exampleParams: { customsCode: '9610', exportValueCny: 300000, exportDate: '2026-06-01', returnDate: '2026-10-01', returnReason: 'unsold', inOriginalCondition: true, isFood: false, refundedExportTax: 0, hasTaxCertificate: true }, imaKeywords: ['退运免税', '2026年第16号', '9610', '9810'] },
   { code: 'export_rebate_manufacturer', group: 'export', currency: 'CNY', zh: '生产企业“免、抵、退”税', en: 'Manufacturer Exempt-Credit-Refund', desc: '生产企业出口自产货物五步法免抵退税及免抵附加税预警测算。', fields: ['exportFobCny', 'totalInputVat', 'vatRate', 'rebateRate', 'domesticOutputVat'], exampleParams: { exportFobCny: 2000000, totalInputVat: 220000, vatRate: 0.13, rebateRate: 0.13, domesticOutputVat: 40000 }, imaKeywords: ['免抵退', '生产企业出口退税'] },
-  { code: 'export_rebate_cancel_impact', group: 'export', currency: 'CNY', zh: '退税取消与电池消费税双税冲击', en: 'Rebate Cancellation & Battery Excise Impact', desc: '测算 2026#2/#29 退税取消/下调与 2026#20 电池消费税（CMA 门禁/成品充电宝豁免）双税毛利冲击及保毛利涨价。', fields: ['purchaseGrossCny', 'exportFobCny', 'oldRebateRate', 'newRebateRate', 'isConsumptionTaxItem', 'isFinishedPowerBank'], exampleParams: { purchaseGrossCny: 113, exportFobCny: 135.6, oldRebateRate: 0.06, newRebateRate: 0 }, imaKeywords: ['退税取消', '电池消费税', '2026年第11号', 'CMA'] },
+  { code: 'export_rebate_cancel_impact', group: 'export', currency: 'CNY', zh: '退税取消与电池消费税双税冲击', en: 'Rebate Cancellation & Battery Excise Impact', desc: '测算 2026#2/#29 退税取消/下调与 2026#20 电池消费税（CMA 门禁/成品充电宝豁免）双税毛利冲击及保毛利涨价。', fields: ['purchaseGrossCny', 'exportFobCny', 'exportDate', 'productCategory', 'policySimulation', 'oldRebateRate', 'newRebateRate', 'isConsumptionTaxItem', 'isFinishedPowerBank'], exampleParams: { purchaseGrossCny: 113, exportFobCny: 135.6, exportDate: '2027-01-05', productCategory: 'battery_22' }, imaKeywords: ['退税取消', '电池消费税', '2026年第11号', 'CMA'] },
   { code: 'export_rebate', group: 'export', currency: 'CNY', zh: '外贸企业出口免退税', en: 'Trading Export VAT Rebate', desc: '按专票不含税额与征退税率孰低规则精算外贸企业应退税额及征退税率差转成本。', fields: ['purchaseAmount', 'vatRate', 'rebateRate'], exampleParams: { purchaseAmount: 500000, vatRate: 0.13, rebateRate: 0.09 }, imaKeywords: ['外贸企业出口退税', '免退税'] },
   { code: 'annual_bonus_iit', group: 'general', currency: 'CNY', zh: '年终奖双轨比选与 6 盲区', en: 'Annual Bonus Dual-Track IIT', desc: '全年一次性奖金单独计税 vs 并入综合所得双轨最优比选与 6 档临界陷阱检测。', fields: ['bonus', 'annualComprehensiveTaxableIncome', 'annualSalary'], exampleParams: { bonus: 36001 }, imaKeywords: ['年终奖', '单独计税', '个人所得税'] },
   { code: 'cross_border_import', group: 'general', currency: 'CNY', zh: '跨境零售进口综合税', en: 'Cross-Border Retail Import Tax', desc: '跨境电商零售进口限额内 70% 综合税与单次/年度限额超限预警。', fields: ['price', 'vatRate', 'consumptionTaxRate', 'annualUsed'], exampleParams: { price: 1200, vatRate: 0.13, consumptionTaxRate: 0.15, annualUsed: 0 }, imaKeywords: ['跨境零售进口', '综合税', '1210'] },
@@ -719,12 +720,13 @@ export function createFintaxApiHandler({ getConnection, parseCacheOptions } = {}
           : { cached: false, cacheToken: null }
         const cacheToken = cached.cached ? cached.cacheToken : null
 
-        const fxConfirmationNeeded = Boolean(rawSummaries.some((summary) => summary.role !== 'bank_receipt' && summary.currency !== 'CNY') && !body.fxConfirmed)
+        const fxConfirmationNeeded = Boolean(rawSummaries.some((summary) => summary.role !== 'bank_receipt' && summary.currency !== 'CNY') && !body.fxConfirmed && !publicPayload.consolidated?.mixedCurrencySheets?.length)
         const archiveMonth = getArchiveMonth(rawSummaries)
         let archiveBlockReason
         let archiveToken
         if (input.demo) archiveBlockReason = '示例仅供预览。'
         else if (!publicPayload.coverage.complete) archiveBlockReason = '请核对未解析账单或工作表后重新导入。'
+        else if (publicPayload.consolidated.mixedCurrencySheets?.length) archiveBlockReason = '账单混有多个币种，请按币种拆分后重新导入再归档。'
         else if (!publicPayload.consolidated.ready || fxConfirmationNeeded) archiveBlockReason = '请核对账单币种并确认所用汇率。'
         else if (rawSummaries.length && !archiveMonth) archiveBlockReason = '请按可识别的单一账期分别导入归档。'
         else if (rawSummaries.length) {
@@ -1304,7 +1306,7 @@ export function apply(ctx) {
           'export_invoice_breakeven: {barePurchaseAmount, supplierMarkupRate, vatRate=0.13, rebateRate=vatRate, exportRevenue?, otherDeductibleExpenses=0, invoicedCitRate=0.05, noInvoiceRevenueCitRate=0.002}；' +
           'export_rebate: {purchaseAmount, vatRate=0.13, rebateRate=vatRate}；' +
           'export_rebate_manufacturer: {exportFobCny, totalInputVat, vatRate=0.13, rebateRate=vatRate, dutyFreeMaterialsCny=0, domesticOutputVat=0, priorCreditCarryover=0}；' +
-          'export_rebate_cancel_impact: {purchaseGrossCny, exportFobCny, vatRate=0.13, oldRebateRate?（默认按品类与出口日：光伏 0.09、电池 0.09/0.06、新能源车 0.13、其余 0.06）, newRebateRate?（默认按出口日分期，生效日前沿用原退税率；未给日期时新能源车 0.09、其余 0）, cancelAppliesDeemedDomesticVat=true, isConsumptionTaxItem=false, isFinishedPowerBank=false, consumptionTaxRate=0.02, hasValidCmaReport?, exportConsumptionTaxExempt=true, exportDate?, productCategory?="", otherCostsCny=0}；' +
+          'export_rebate_cancel_impact: {purchaseGrossCny, exportFobCny, exportDate（报关单出口日期；缺失时返回待确认、不出数，请先向用户索取，不要代填）, policySimulation=false（仅在用户明确要求政策模拟时传 true，结果须说明是模拟而非实际业务结果）, vatRate=0.13, oldRebateRate?（默认按品类与出口日：光伏 0.09、电池 0.09/0.06、新能源车 0.13；竹木电子烟具和未选品类须填写）, newRebateRate?（默认按品类与出口日分期，生效日前沿用原退税率；未选品类须填写）, cancelAppliesDeemedDomesticVat=true, isConsumptionTaxItem=false, isFinishedPowerBank=false, consumptionTaxRate=0.02, hasValidCmaReport?, exportConsumptionTaxExempt=true, productCategory?="", otherCostsCny=0}；' +
           'cbec_assessed_cit: {revenue, assessedQualificationConfirmed?, taxableIncomeRate=0.04, citRate=0.25, taxYear?, annualTaxableIncome?, annualAverageEmployees?, annualAverageAssets?, nonRestrictedIndustry?, smallLowProfit?}；' +
           'cbec_return_duty_exempt: {customsCode, exportValueCny, exportDate, returnDate, departureDate?, zoneExitDate?, returnedOutsideZone?, returnReason="unsold"|"customer_return"|"other", tariffRate=0.10, importVatRate=0.13, consumptionTaxRate=0, inOriginalCondition, isFood, refundedExportTax, exportRefundRepaid?, hasTaxCertificate}；' +
           'vat_taxpayer_threshold: {rolling12mTaxableSales, projectedAnnualGrossSales?, deductibleCostRatio=0.65, inputVatRate=0.13, generalOutputRate=0.13, smallScaleRate=0.01, hasExportRebateDemand=true, taxPeriod?="month"|"quarter", periodTaxableSales?, periodWaivedSales=0}；' +
@@ -1318,7 +1320,7 @@ export function apply(ctx) {
       return guarded(async () => {
         const rawParams = args?.params && typeof args.params === 'object' ? args.params : (args ?? {})
         const r = calculate(args?.scenario, rawParams)
-        const lines = [`【${r.scenario}】`, ...r.steps.map((s) => `· ${s}`)]
+        const lines = [`【${r.scenario}】`, ...(r.resultLabel ? [`结果类型：${r.resultLabel}`] : []), ...r.steps.map((s) => `· ${s}`)]
 
         if (r.summaryLine) {
           lines.push(`核心结论：${r.summaryLine}`)
@@ -1417,7 +1419,15 @@ export function apply(ctx) {
                 `【国内对公银行入账回单摘要｜${s.bankLabel || s.platform} · ${ccy}】`,
                 `· 回单 ${index + 1} · ${publicSummary.formatLabel}`,
                 `· 识别期间：${publicSummary.period} | 贷方入账 ${s.creditRowCount || 0} 笔 / 借方 ${s.debitRowCount || 0} 笔（口径声明：银行回单仅参与 Stage 3 实收核销，不重复计入销售收入）`,
-                `· 贷方入账合计（CNY）：${fmtAmount(s.totalCreditCny || 0n)} ｜ 银行扣收手续费（CNY）：${fmtAmount(s.totalBankFeeCny || 0n)}`,
+                `· 贷方入账合计：${bankAmountText(s, 'creditTotalsByCurrency')} ｜ 银行扣收手续费：${bankAmountText(s, 'feeTotalsByCurrency')}`,
+              ]
+            : s.mixedCurrencies?.length
+            ? [
+                `【账单混有多个币种，已停止合计｜${s.platform}】`,
+                `· 账单 ${index + 1} · ${publicSummary.formatLabel}`,
+                `· 识别期间：${publicSummary.period} | 有效明细行数：${s.rawRowCount} 行 | 检出币种：${s.mixedCurrencies.join('、')}`,
+                '· 不同币种不能直接相加：毛额、退款、费用、放款和守恒核对均不出数（无法计算，不是 0），也不参与人民币汇总。',
+                '· 请按币种把账单拆成多份后重新导入。',
               ]
             : s.role === 'settlement_wallet' && s.walletMetrics
             ? [
@@ -1461,7 +1471,7 @@ export function apply(ctx) {
                   : `· 理论应放款净额：${fmtAmount(s.theoreticalPayout)} ${ccy} ｜ 实际放款及差额待补凭证。`,
               ]
 
-          if (publicSummary.payoutEvidenceCount > 0 && s.statementPayoutDiff !== 0n && s.horizontalDiffTotal === 0n) {
+          if (!s.mixedCurrencies && publicSummary.payoutEvidenceCount > 0 && s.statementPayoutDiff !== 0n && s.horizontalDiffTotal === 0n) {
             lines.push(
               `  （注：行内水平守恒已通过；放款差额 ${fmtAmount(s.statementPayoutDiff)} ${ccy} 通常源于自然月截取导致的期初/期末待打款留存余额变动或独立结算周期跨月打款。）`,
             )
@@ -1489,7 +1499,7 @@ export function apply(ctx) {
           } else {
             const ordered = [...p0, ...p1, ...p2]
             for (const a of ordered.slice(0, 18)) {
-              lines.push(`· [${a.severity}] ${a.category}（本地定位 ${a.refId}，金额 ${a.amount} ${ccy}）：${a.detail}`)
+              lines.push(`· [${a.severity}] ${a.category}（本地定位 ${a.refId}${a.amount ? `，金额 ${a.amount} ${ccy}` : ''}）：${a.detail}`)
             }
             if (ordered.length > 18) {
               lines.push(`· …其余 ${ordered.length - 18} 条同类异常已折叠汇总。`)
@@ -1511,7 +1521,7 @@ export function apply(ctx) {
               `【多表/多币种合并人民币总对账 & 年终红线核验（共合并 ${summaries.length} 张结算单）】`,
               ...consolidated.breakdown.map((b, index) =>
                 b.role === 'bank_receipt'
-                  ? `· 银行回单 [文件 ${index + 1}]：${b.platform} 贷方入账 ¥${(b.bankCreditCny || 0).toFixed(2)} ｜ 银行手续费 ¥${(b.bankFeeCny || 0).toFixed(2)}（参与 Stage 3 核销，不重复计入销售报送额）`
+                  ? `· 银行回单 [文件 ${index + 1}]：${b.platform} 贷方入账 ${b.bankCreditCny == null ? '待确认币种' : `¥${b.bankCreditCny.toFixed(2)}`} ｜ 银行手续费 ${b.bankFeeCny == null ? '待确认币种' : `¥${b.bankFeeCny.toFixed(2)}`}（参与 Stage 3 核销，不重复计入销售报送额）`
                   : b.role === 'settlement_wallet'
                     ? `· 结汇通道 [账单 ${index + 1}]：平台入账折合 ¥${(b.walletInboundCny || 0).toFixed(2)} ｜ 转出企业户(待核回单)折合 ¥${(b.corporateWithdrawCny || 0).toFixed(2)}（汇率 ${b.fx}，不重复计入销售报送额）`
                     : `· 分表折算 [账单 ${index + 1}]：原币报送毛额 ${b.grossOrig} ${b.currency} × 汇率 ${b.fx} = ${b.grossCny.toFixed(2)} 元`,
@@ -1559,6 +1569,8 @@ export function apply(ctx) {
               )
             }
             blocks.push(cLines.join('\n'))
+          } else if (consolidated.mixedCurrencySheets?.length) {
+            blocks.push(`【合并汇总已停止】${consolidated.mixedCurrencySheets.map((m) => `${m.platform}·${m.site}（${m.currencies.join('、')}）`).join('；')} 混有多个币种。请按币种拆分后重新导入，再做人民币合并对账。`)
           } else {
             blocks.push(
               `【多币种合并折算提示】检测到多币种账单，尚缺币种 [${consolidated.missingCurrencies.join(', ')}] 的人民币汇率；请传入 fx_rates（如 {"USD": 7.18, "EUR": 7.82}）即可一键完成合并人民币总对账。`,
@@ -1570,7 +1582,7 @@ export function apply(ctx) {
           const diagnostics = summaries.flatMap((summary) => summary.parseDiagnostics ?? [])
           blocks.push(`【部分账单待核】${JSON.stringify(diagnostics)}`)
         }
-        if (summaries.length === 1 && !consolidated.ready) {
+        if (summaries.length === 1 && !consolidated.ready && !consolidated.mixedCurrencySheets) {
           blocks.push('【人民币折算待核】请核对币种及对应汇率。')
         }
 

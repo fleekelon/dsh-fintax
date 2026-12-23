@@ -10,7 +10,7 @@ import {
   cbecAssessedCit,
   cbecReturnDutyExempt,
   euLowValueParcel,
-  exportRebateCancelImpact,
+  exportRebateCancelImpact as rebateImpact,
   fbaMixedProcurementSplit,
   getAllCalcSpecs,
   usT86Vs9810Ddp,
@@ -18,6 +18,8 @@ import {
   vatTaxpayerThreshold,
 } from '../lib/calc.js'
 import { optIsoDate } from '../lib/calc_shared.js'
+// 这些用例核对算术与门禁，不对应具体批次，统一走政策模拟；缺日期待确认见 rebate-effective-date.test.js。
+const exportRebateCancelImpact = (p) => rebateImpact({ policySimulation: true, ...p })
 
 test('RT-B1 [P0-06 + R2 P1-3 + ChatGPT P0-9] export_rebate_cancel_impact：分离新旧消费税负担真实驱动 profitDelta/FOB、四象限非抵消与国标/CMA/附表硬门禁', () => {
   // 1) 无 CMA 报告 + consumptionTaxRate=0.02 + exportConsumptionTaxExempt=true：

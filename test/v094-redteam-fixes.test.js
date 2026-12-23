@@ -196,6 +196,7 @@ test('[v0.9.4 Bug4 P1] Lazada 独立 WHT 行填有 WHT included in Amount 时不
 
 test('[v0.9.4 Bug5 P2] exportRebateCancelImpact 在购价含消费税且缺 CMA 时 taxPayable 计入 cmaRiskExtraTax', () => {
   const base = {
+    policySimulation: true,
     purchaseGrossCny: 113,
     exportFobCny: 135.6,
     vatRate: 0.13,

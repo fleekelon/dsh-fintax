@@ -24,8 +24,8 @@ export function calmIssueCopy(category, channel, isZh = true) {
     return {
       title: cat,
       guide: isZh
-        ? '1. 在原表按币种筛选，每个币种另存一份账单；2. 重新导入拆好的几份；3. 当前这份的合计把不同币种直接相加，不要引用。'
-        : '1. Filter the source file by currency and save one file per currency; 2. Re-import the split files; 3. Do not use the current totals — they add different currencies together.',
+        ? '1. 在原表按币种筛选，每个币种另存一份账单；2. 重新导入拆好的几份；3. 拆分前这份账单不出合计，也不参与人民币汇总。'
+        : '1. Filter the source file by currency and save one file per currency; 2. Re-import the split files; 3. Until then this file shows no totals and is left out of the CNY summary.',
     }
   }
   if (/全托管|半托管|混表|混同/.test(cat)) {
@@ -264,7 +264,7 @@ export function renderCheckResultCard({
       'div',
       { className: 'ftx-card-hd' },
       h('h2', null, isZh ? '体检结果' : 'Check Results'),
-      h('span', { className: 'ftx-num', style: { fontSize: 13, color: 'var(--ftx-mut)' } }, isZh ? `已处理 ${doneAll.length} / ${issues.length}` : `${doneAll.length} / ${issues.length} done`),
+      h('span', { className: 'ftx-num', style: { fontSize: 13, color: 'var(--ftx-mut)' } }, isZh ? `已标记 ${doneAll.length} / ${issues.length}` : `${doneAll.length} / ${issues.length} marked`),
     ),
     openAll.length > 5 &&
       h(
@@ -283,8 +283,8 @@ export function renderCheckResultCard({
         ? h(
             'div',
             { className: 'ftx-tip', style: { background: 'var(--ftx-ok-bg)', borderColor: 'var(--ftx-ok-line)', color: 'var(--ftx-ok)', justifyContent: 'space-between' } },
-            h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 } }, h(Icon, { kind: 'check', size: 16 }), isZh ? '全部事项已处理完毕' : 'All items handled'),
-            typeof onEnterDone === 'function' && h('button', { type: 'button', className: 'ftx-link', onClick: onEnterDone }, isZh ? '查看完成总结' : 'View summary', h(Icon, { kind: 'chevRight', size: 14 })),
+            h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 } }, h(Icon, { kind: 'check', size: 16 }), isZh ? '事项已全部标记，处理凭证未经系统核验' : 'All items marked — evidence not verified by the system'),
+            typeof onEnterDone === 'function' && h('button', { type: 'button', className: 'ftx-link', onClick: onEnterDone }, isZh ? '查看复核状态' : 'View review status', h(Icon, { kind: 'chevRight', size: 14 })),
           )
         : h(
             'div',
@@ -355,7 +355,7 @@ export function renderCheckResultCard({
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--ftx-mut)', flexWrap: 'wrap' } },
           h('span', { style: { color: 'var(--ftx-ok)', display: 'inline-flex' } }, h(Icon, { kind: 'check', size: 15 })),
-          h('span', null, isZh ? `已处理 ${doneAll.length} 件：${doneAll.map((i) => i.title).join('、')}` : `Done (${doneAll.length}): ${doneAll.map((i) => i.title).join(', ')}`),
+          h('span', null, isZh ? `已由你标记 ${doneAll.length} 件：${doneAll.map((i) => i.title).join('、')}` : `Marked by you (${doneAll.length}): ${doneAll.map((i) => i.title).join(', ')}`),
           h('button', { type: 'button', className: 'ftx-link', style: { marginLeft: 'auto' }, onClick: onToggleDoneList }, showDoneList ? (isZh ? '收起' : 'Collapse') : (isZh ? '展开' : 'Expand')),
         ),
         showDoneList &&
@@ -395,6 +395,11 @@ export function renderOriginReconcilePanel({ t, isZh = true, data, isWalletOnly,
           ...data.summaries.map((s, idx) => {
             const isW = s.role === 'settlement_wallet' && s.walletMetrics
             const isB = s.role === 'bank_receipt'
+            const isMixed = Boolean(s.mixedCurrencies?.length)
+            const noTotal = isZh ? '混币种，未合计' : 'Mixed currencies — no total'
+            const bankAmount = (totals) => Object.entries(totals || {}).map(([ccy, value]) => `${ccy} ${value}`).join('、')
+            const bankCredit = bankAmount(s.bankReceiptMetrics?.creditTotalsByCurrency) || (s.totalCreditCny == null ? (isZh ? '待确认币种' : 'Currency unconfirmed') : `CNY ${s.totalCreditCny}`)
+            const bankFee = bankAmount(s.bankReceiptMetrics?.feeTotalsByCurrency) || (s.totalBankFeeCny == null ? (isZh ? '待确认币种' : 'Currency unconfirmed') : `CNY ${s.totalBankFeeCny}`)
             const roleLabel = isB ? (isZh ? '银行回单' : 'Bank') : isW ? (isZh ? '结汇通道' : 'Wallet') : (isZh ? '销售平台' : 'Sales')
             return h(
               'tr',
@@ -404,21 +409,23 @@ export function renderOriginReconcilePanel({ t, isZh = true, data, isWalletOnly,
                 null,
                 h('strong', null, isB ? `${s.bankLabel || s.platform || (isZh ? '对公银行' : 'Corporate Bank')}` : `${s.platform}（${s.site || 'CN'}）`),
                 h('span', { className: 'ftx-badge ref', style: { marginLeft: 6 } }, roleLabel),
-                h('div', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isB ? `${s.period}，${isZh ? '贷方' : 'Credits'} ${s.creditRowCount ?? 0}` : isW ? `${s.period}，${isZh ? '手续费' : 'Fees'} ${s.walletMetrics.walletFees}` : `${s.period}，${isZh ? '佣金' : 'Fees'} ${s.totalFees}`),
+                h('div', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isB ? `${s.period}，${isZh ? '贷方' : 'Credits'} ${s.creditRowCount ?? 0}` : isMixed ? `${s.period}，${s.mixedCurrencies.join('、')}` : isW ? `${s.period}，${isZh ? '手续费' : 'Fees'} ${s.walletMetrics.walletFees}` : `${s.period}，${isZh ? '佣金' : 'Fees'} ${s.totalFees}`),
               ),
-              h('td', null, isB ? `${s.currency || 'CNY'} ${s.totalCreditCny ?? 0}` : isW ? `${s.currency} ${s.walletMetrics.platformInbound}` : `${s.currency} ${s.taxReportingGrossRef}`),
+              h('td', null, isB ? bankCredit : isMixed ? noTotal : isW ? `${s.currency} ${s.walletMetrics.platformInbound}` : `${s.currency} ${s.taxReportingGrossRef}`),
               h(
                 'td',
                 null,
-                isB ? `${isZh ? '扣费' : 'Fee'} ${s.totalBankFeeCny ?? 0}` : isW ? s.walletMetrics.fxWithdrawToCorporate : s.actualPayout,
-                isW && Number(s.walletMetrics.fxWithdrawToPersonal) > 0 && h('div', { style: { fontSize: 12, color: 'var(--ftx-p0-fg)', fontWeight: 600 } }, `${isZh ? '个人账户' : 'Personal'} ${s.walletMetrics.fxWithdrawToPersonal}`),
-                !isW && !isB && Number(s.actualPayout) !== 0 && h('div', { title: t.payoutDiffHelp, style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${t.payoutDiff} ${s.statementPayoutDiff}`),
+                isB ? `${isZh ? '扣费' : 'Fee'} ${bankFee}` : isMixed ? noTotal : isW ? s.walletMetrics.fxWithdrawToCorporate : s.payoutEvidenceCount === 0 ? (isZh ? '待补凭证' : 'Payout evidence missing') : s.actualPayout,
+                !isMixed && isW && Number(s.walletMetrics.fxWithdrawToPersonal) > 0 && h('div', { style: { fontSize: 12, color: 'var(--ftx-p0-fg)', fontWeight: 600 } }, `${isZh ? '个人账户' : 'Personal'} ${s.walletMetrics.fxWithdrawToPersonal}`),
+                !isMixed && !isW && !isB && Number(s.actualPayout) !== 0 && h('div', { title: t.payoutDiffHelp, style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${t.payoutDiff} ${s.statementPayoutDiff}`),
               ),
               h(
                 'td',
                 null,
                 isB
                   ? h('span', { style: { color: 'var(--ftx-ok)', fontWeight: 600 } }, isZh ? '回单已读' : 'Parsed')
+                  : isMixed
+                    ? h('span', { style: { color: 'var(--ftx-p1-fg)', fontWeight: 600 } }, isZh ? '未核对' : 'Not checked')
                   : isW && s.walletMetrics.netVerifiedRows === 0
                     ? h('span', { style: { color: 'var(--ftx-mut)' } }, isZh ? '无净额列' : 'No net col')
                     : h('span', { style: { color: s.horizontalBalanced ? 'var(--ftx-ok)' : 'var(--ftx-p1-fg)', fontWeight: 600 } }, s.horizontalBalanced ? (isZh ? '已核平' : 'Balanced') : `${isZh ? '差额' : 'Diff'} ${s.horizontalDiffTotal}`),

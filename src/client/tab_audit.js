@@ -478,6 +478,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   const consTotals = data?.consolidated?.ready ? data.consolidated.totals : null
   const canArchive = Boolean(currentResult && consTotals && data.archiveToken && !data.fxConfirmationNeeded && !hasPartialCoverage && snapMonth)
   const fundChain = data?.consolidated?.fundChain || null
+  const mixedSheets = data?.consolidated?.mixedCurrencySheets || []
   const isWalletOnly = Boolean(data?.summaries?.length && data.summaries.every((item) => item.role === 'settlement_wallet' || item.role === 'bank_receipt'))
   const thresholdsApplicable = Boolean(activeEntityFilter && r12?.thresholdApplicable === true)
   const matchingClaimedEntities = useMemo(() => {
@@ -512,7 +513,16 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
 
   const openIssues = unifiedIssues.filter((it) => !resolvedSet.has(it.id))
   const p0OpenCount = openIssues.filter((it) => it.sev === 'P0').length
-  const showDoneScreen = Boolean(data && !busy && !needsRecalc && !hasPartialCoverage && (viewMode === 'done' || (viewMode === 'auto' && unifiedIssues.length > 0 && openIssues.length === 0)))
+  const showDoneScreen = Boolean(data && !busy && !needsRecalc && !hasPartialCoverage && data.consolidated?.ready !== false && (viewMode === 'done' || (viewMode === 'auto' && unifiedIssues.length > 0 && openIssues.length === 0)))
+  const bankReviewText = (() => {
+    const hasWallet = (data?.summaries || []).some((s) => s.role === 'settlement_wallet')
+    const status = fundChain?.stage3?.stage3Status
+    if (!(data?.summaries || []).some((s) => s.role === 'bank_receipt')) return isZh ? '未导入银行回单，资金到账未核对' : 'No bank receipts imported — receipt of funds not checked'
+    if (status === 'matched') return isZh ? '银行回单已全部核销' : 'Bank receipts fully matched'
+    if (status === 'partial') return isZh ? '银行回单只核销了一部分' : 'Bank receipts only partly matched'
+    return hasWallet ? (isZh ? '银行回单已导入，尚未核销' : 'Bank receipts imported but not matched') : (isZh ? '银行回单已导入，缺结汇流水，未核销' : 'Bank receipts imported; no wallet statement to match against')
+  })()
+  const payoutKpiText = consTotals ? (consTotals.payoutEvidenceCount === 0 ? (isZh ? '待补凭证' : 'Evidence missing') : money(consTotals.payoutCny)) : null
   const rawAnomalyCount = (data?.summaries || []).reduce((acc, s) => acc + (s.anomalies?.length || 0), 0)
 
   const salesFileList = (data?.summaries || []).filter((s) => s.role !== 'settlement_wallet' && s.role !== 'bank_receipt')
@@ -530,8 +540,16 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
         { key: 'gross', label: isZh ? '合并报送参考毛额' : 'Gross Reporting Ref.', value: consTotals ? money(consTotals.grossCny) : '—', badge: 'ref', footLink: isZh ? '来源' : 'Source', formula: isZh ? `来自 ${salesFileList.length} 份销售平台结算账单按汇率折合人民币汇总（结汇与回单不重复计入）。不能直接作为正式申报数。` : `Converted gross sum from ${salesFileList.length} sales statements (wallets/bank excluded). Reference only.` },
         { key: 'net', label: isZh ? '合并净销售额' : 'Net Sales', value: consTotals ? money(consTotals.netSalesCny) : '—', badge: 'sure', footLink: isZh ? '来源' : 'Source', formula: consTotals ? (isZh ? `合并参考毛额 ${money(consTotals.grossCny)} 减去退款 ${money(consTotals.refundCny)} 等于 ${money(consTotals.netSalesCny)}。` : `Gross ${money(consTotals.grossCny)} − refunds ${money(consTotals.refundCny)} = ${money(consTotals.netSalesCny)}.`) : (isZh ? '导入账单后自动计算。' : 'Calculated after import.') },
         { key: 'fees', label: isZh ? '平台佣金及履约费' : 'Platform Fees', value: consTotals ? money(consTotals.feesCny) : '—', pct: feeRatio, badge: 'sure', footLink: isZh ? '来源' : 'Source', formula: consTotals ? (isZh ? `汇总各销售账单佣金与履约费 ${money(consTotals.feesCny)}，占参考毛额 ${feeRatio || '—'}。` : `Total commissions & fulfillment fees ${money(consTotals.feesCny)} (${feeRatio || '—'} of gross).`) : (isZh ? '导入账单后自动计算。' : 'Calculated after import.') },
-        { key: 'payout', label: isZh ? '当期平台放款' : 'Platform Payout', value: consTotals ? money(consTotals.payoutCny) : '—', badge: 'sure', footLink: isZh ? '怎么算的' : 'Formula', formula: consTotals ? (isZh ? `合并净销售额 ${money(consTotals.netSalesCny)} − 佣金及履约费 ${money(consTotals.feesCny)} + 平台补贴 ${money(consTotals.subsidyCny)} = 平台实际放款 ${money(consTotals.payoutCny)}。` : `Net sales ${money(consTotals.netSalesCny)} − fees ${money(consTotals.feesCny)} + subsidies ${money(consTotals.subsidyCny)} = ${money(consTotals.payoutCny)}.`) : (isZh ? '导入账单后自动计算。' : 'Calculated after import.') },
+        { key: 'payout', label: isZh ? '当期平台放款' : 'Platform Payout', value: payoutKpiText ?? '—', badge: consTotals?.payoutEvidenceCount === 0 ? 'ref' : 'sure', footLink: isZh ? '怎么算的' : 'Formula', formula: consTotals?.payoutEvidenceCount === 0 ? (isZh ? '账单里没有放款记录，请补平台放款凭证后再核对。' : 'No payout records in the statements — add platform payout evidence.') : consTotals ? (isZh ? `合并净销售额 ${money(consTotals.netSalesCny)} − 佣金及履约费 ${money(consTotals.feesCny)} + 平台补贴 ${money(consTotals.subsidyCny)} = 平台实际放款 ${money(consTotals.payoutCny)}。` : `Net sales ${money(consTotals.netSalesCny)} − fees ${money(consTotals.feesCny)} + subsidies ${money(consTotals.subsidyCny)} = ${money(consTotals.payoutCny)}.`) : (isZh ? '导入账单后自动计算。' : 'Calculated after import.') },
       ]
+  // 混币种时合计无法计算：写明未汇总，不留「—」或 0，也不标「确定」。
+  if (mixedSheets.length) {
+    for (const card of kpiCards) {
+      card.value = isZh ? '未汇总' : 'Not totalled'
+      card.badge = 'ref'
+      card.formula = isZh ? '账单混有多个币种，不能直接相加。请按币种拆分后重新导入。' : 'Statements mix currencies and cannot be added. Split by currency and re-import.'
+    }
+  }
 
   const jumpBridge = () => {
     if (isWalletOnly) { setErr('当前仅导入结汇与银行回单（不含销售报送额），请合并导入销售账单后再带入四层桥接精算。'); return }
@@ -551,8 +569,8 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   const renderThresholdSidebar = (isEmpty) => {
     const rollingSales = thresholdsApplicable ? Number(r12.totalNetSalesCny || 0) : (consTotals ? Number(consTotals.netSalesCny || 0) : null)
     const gap5m = rollingSales != null ? Math.max(0, 5000000 - rollingSales) : null
-    const pct5m = thresholdsApplicable ? Number(r12.threshold5mPct || 0) : (rollingSales != null ? (rollingSales / 5000000) * 100 : 0)
-    const pct75m = thresholdsApplicable ? Number(r12.taxYearCliff75mPct ?? r12.cliff75mPct ?? 0) : (rollingSales != null ? (rollingSales / 75000000) * 100 : 0)
+    const pct5m = thresholdsApplicable ? Number(r12.threshold5mPct || 0) : (rollingSales != null ? (rollingSales / 5000000) * 100 : null)
+    const pct75m = thresholdsApplicable ? Number(r12.taxYearCliff75mPct ?? r12.cliff75mPct ?? 0) : (rollingSales != null ? (rollingSales / 75000000) * 100 : null)
     const savedMonths = new Set((historyList || []).map((it) => String(it.month || '')).filter(Boolean))
     if (justArchivedMonth) savedMonths.add(justArchivedMonth)
     const baseYear = snapMonth ? Number(snapMonth.slice(0, 4)) : new Date().getFullYear()
@@ -590,7 +608,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
         pct: pct5m,
         warnPct: 80,
         noteText: rollingSales == null
-          ? (isZh ? '导入账单或选择已归档主体后自动计算' : 'Calculated after importing statements or selecting an entity')
+          ? mixedSheets.length ? (isZh ? '账单混有多个币种，拆分后再计算' : 'Mixed currencies — split the file first') : (isZh ? '导入账单或选择已归档主体后自动计算' : 'Calculated after importing statements or selecting an entity')
           : (gap5m > 0
             ? (isZh ? `还差 ${fmtWan(gap5m, true)}${thresholdsApplicable ? '' : '（选择已归档单一主体查看完整 12 个月）'}` : `${fmtWan(gap5m, false)} below threshold${thresholdsApplicable ? '' : ' (select one entity for full 12m)'}`)
             : (isZh ? '已达 500 万登记参考额，建议提前核对应税口径' : 'Reached ¥5M reference — verify general taxpayer status')),
@@ -601,7 +619,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
           label: h('span', null, isZh ? '本年度情景' : 'Annual Scenario', h('span', { className: 'ftx-nowrap' }, isZh ? '（7,500 万等值）' : ' (¥75M equiv.)')),
           badgeKind: 'est',
           isZh,
-          mainText: `${pct75m.toFixed(1)}%`,
+          mainText: pct75m == null ? '—' : `${pct75m.toFixed(1)}%`,
           subText: isZh ? ' · 按 4% 算' : ' · 4% est.',
           pct: pct75m,
           warnPct: 73.3,
@@ -889,10 +907,11 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
       h(
         'section',
         { className: 'ftx-card ftx-done' },
-        h('div', { className: 'ftx-done-circle' }, h(Icon, { kind: 'check', size: 24 })),
-        h('div', { style: { fontSize: 18, fontWeight: 700 } }, isZh ? `${curMonthNum} 月体检做完了` : `Month ${curMonthNum} check complete`),
-        h('div', { style: { fontSize: 14, color: 'var(--ftx-mut)' } }, isZh ? `${unifiedIssues.length} 件事项已全部处理，${data.summaries.length} 份账单已完成核对，可以交给老板了。` : `All ${unifiedIssues.length} item(s) handled across ${data.summaries.length} files — ready to export.`),
-        consTotals && h('div', { className: 'ftx-num', style: { fontSize: 14, color: 'var(--ftx-mut)' } }, isZh ? `毛额 ${money(consTotals.grossCny)}，净销售额 ${money(consTotals.netSalesCny)}，平台放款 ${money(consTotals.payoutCny)}` : `Gross ${money(consTotals.grossCny)} · Net ${money(consTotals.netSalesCny)} · Payout ${money(consTotals.payoutCny)}`),
+        h('div', { className: 'ftx-done-circle' }, h(Icon, { kind: 'edit', size: 24 })),
+        h('div', { style: { fontSize: 18, fontWeight: 700 } }, isZh ? `${curMonthNum} 月事项已全部标记，待复核` : `Month ${curMonthNum}: all items marked, pending review`),
+        h('div', { style: { fontSize: 14, color: 'var(--ftx-mut)' } }, isZh ? `${data.summaries.length} 份账单检出 ${unifiedIssues.length} 件事项，均由你手动标为已处理。系统没有收到或核验处理凭证，不代表问题已经解决。` : `${unifiedIssues.length} item(s) across ${data.summaries.length} files were marked done by you. No supporting evidence was received or verified by the system.`),
+        h('div', { style: { fontSize: 14, color: 'var(--ftx-mut)' } }, isZh ? `${bankReviewText}。提交老板或用于申报前，请财务对照原始凭证复核。` : `${bankReviewText}. Have your accountant check the source documents before sharing or filing.`),
+        consTotals && h('div', { className: 'ftx-num', style: { fontSize: 14, color: 'var(--ftx-mut)' } }, isZh ? `毛额 ${money(consTotals.grossCny)}，净销售额 ${money(consTotals.netSalesCny)}，平台放款 ${payoutKpiText}` : `Gross ${money(consTotals.grossCny)} · Net ${money(consTotals.netSalesCny)} · Payout ${payoutKpiText}`),
         h(
           'div',
           { style: { display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 } },
@@ -937,7 +956,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     h('input', { ref: fileInputRef, type: 'file', multiple: true, accept: '.csv,.tsv,.txt,.xlsx,.xlsm,.zip', style: { display: 'none' }, onChange: (e) => { handleFiles(e.target.files); e.target.value = '' } }),
     renderScopeBar(),
     // 规则 5：出错给办法（包含出错文件名与不完整解析位置详情）
-    (err || hasPartialCoverage || data?.consolidated?.missingCurrencies?.includes('待确认币种')) &&
+    (err || hasPartialCoverage || mixedSheets.length > 0 || data?.consolidated?.missingCurrencies?.includes('待确认币种')) &&
       h(
         'div',
         { className: 'ftx-notice', role: 'alert' },
@@ -957,6 +976,10 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
                       ? `本批有 ${cnt} 份文件${namePart}未完整识别。可从平台重新导出 CSV 后再拖进来，其余文件已照常出结果。`
                       : `${cnt} file(s)${namePart} were partially parsed. Re-export raw CSV and drop again; other files are shown below.`
                   })()
+                : mixedSheets.length > 0
+                  ? (isZh
+                    ? `${mixedSheets.map((m) => `${m.platform}（${m.currencies.join('、')}）`).join('；')} 混有多个币种，不能直接相加，已停止合计和人民币汇总。请按币种拆成多份后重新导入。`
+                    : `${mixedSheets.map((m) => `${m.platform} (${m.currencies.join(', ')})`).join('; ')} mixes currencies, so totals and the CNY summary are withheld. Split by currency and re-import.`)
                 : (isZh ? '账单中有未确认的币种，请在原表核对币种后重新导入。' : 'Unrecognized currency detected — verify currency column and re-import.'),
           ),
           h(
@@ -1054,16 +1077,16 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
           : h(
               'section',
               { className: 'ftx-card ftx-hero' },
-              h('div', { className: `ftx-hero-ico${p0OpenCount === 0 ? ' ok' : ''}` }, h(Icon, { kind: p0OpenCount === 0 ? 'check' : 'alert', size: 16 })),
+              h('div', { className: `ftx-hero-ico${p0OpenCount === 0 && !mixedSheets.length ? ' ok' : ''}` }, h(Icon, { kind: p0OpenCount === 0 && !mixedSheets.length ? 'check' : 'alert', size: 16 })),
               h('div', { className: 'ftx-hero-copy' },
-                h('h2', { className: 'ftx-hero-title' }, p0OpenCount > 0 ? (isZh ? `还有 ${p0OpenCount} 件要先处理` : `${p0OpenCount} priority item(s) to handle first`) : (openIssues.length > 0 ? (isZh ? `先处理事项已清零，还有 ${openIssues.length} 件可留意` : `Priority items clear — ${openIssues.length} note(s) left`) : (isZh ? '全部账单已核平，可以导出' : 'All statements reconciled — ready to export'))),
-                h('p', { className: 'ftx-hero-sub' }, p0OpenCount > 0 ? (isZh ? '处理完就能安心导出，离 ' : 'Handle before exporting · ') : (isZh ? '现在即可导出核对单，离 ' : 'Ready to export · '), h('span', { className: 'ftx-nowrap ftx-num' }, deadline.dateStr), isZh ? ` 报送还有 ${deadline.daysLeft} 天` : ` filing in ${deadline.daysLeft}d`),
+                h('h2', { className: 'ftx-hero-title' }, mixedSheets.length ? (isZh ? '账单混有多个币种，先拆分再导入' : 'Mixed currencies — split the file and re-import') : p0OpenCount > 0 ? (isZh ? `还有 ${p0OpenCount} 件要先处理` : `${p0OpenCount} priority item(s) to handle first`) : (openIssues.length > 0 ? (isZh ? `没有待标记的先处理事项，还有 ${openIssues.length} 件可留意` : `No open priority items — ${openIssues.length} note(s) left`) : unifiedIssues.length > 0 ? (isZh ? '事项已全部标记，待人工复核' : 'All items marked — pending review') : (isZh ? '未检出需要处理的事项' : 'No items to handle found'))),
+                h('p', { className: 'ftx-hero-sub' }, mixedSheets.length ? (isZh ? '拆分前不出合计，离 ' : 'No totals until split · ') : p0OpenCount > 0 ? (isZh ? '请先处理并留好凭证，离 ' : 'Handle these and keep evidence · ') : (isZh ? '核对单供人工复核，离 ' : 'Report is for manual review · '), h('span', { className: 'ftx-nowrap ftx-num' }, deadline.dateStr), isZh ? ` 报送还有 ${deadline.daysLeft} 天` : ` filing in ${deadline.daysLeft}d`),
               ),
               unifiedIssues.length > 0 &&
                 h(
                   'div',
                   { className: 'ftx-hero-prog' },
-                  h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--ftx-mut)', marginBottom: 4 } }, h('span', null, isZh ? '处理进度' : 'Progress'), h('span', { className: 'ftx-num' }, isZh ? `已处理 ${unifiedIssues.length - openIssues.length} / ${unifiedIssues.length}` : `${unifiedIssues.length - openIssues.length} / ${unifiedIssues.length}`)),
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--ftx-mut)', marginBottom: 4 } }, h('span', null, isZh ? '标记进度' : 'Marked'), h('span', { className: 'ftx-num' }, isZh ? `已标记 ${unifiedIssues.length - openIssues.length} / ${unifiedIssues.length}` : `${unifiedIssues.length - openIssues.length} / ${unifiedIssues.length}`)),
                   h('div', { className: 'ftx-prog-track' }, h('div', { className: 'ftx-prog-fill', style: { width: `${Math.round(((unifiedIssues.length - openIssues.length) / unifiedIssues.length) * 100)}%` } })),
                 ),
             ),
@@ -1115,7 +1138,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
             page: anomalyPage, onPageChange: setAnomalyPage, pageSize: 5,
             sevFilter, onSeverityFilter: (lv) => { setSevFilter(lv); setAnomalyPage(0) },
             onAskSource, onCopyGuide: onCopyText, copiedKey, hasPartialCoverage,
-            onEnterDone: () => setViewMode('done'),
+            onEnterDone: data.consolidated?.ready === false ? undefined : () => setViewMode('done'),
           }),
           renderThresholdSidebar(false),
         ),

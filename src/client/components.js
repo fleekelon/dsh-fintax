@@ -51,7 +51,7 @@ export function ThresholdMeter({ label, badgeKind, mainText, subText, pct, warnP
     h('div', { className: 'ftx-thr-big' }, mainText, subText && h('span', null, subText)),
     h(
       'div',
-      { className: 'ftx-thr-track', role: 'progressbar', 'aria-valuenow': Math.round(clamped), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': `${label} ${clamped.toFixed(1)}%` },
+      { className: 'ftx-thr-track', role: 'progressbar', 'aria-valuenow': pct == null ? undefined : Math.round(clamped), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': `${label} ${pct == null ? mainText : `${clamped.toFixed(1)}%`}` },
       h('div', { className: 'ftx-thr-fill', style: { width: clamped > 0 ? `${Math.max(clamped, 1.5)}%` : '0%', background: barColor } }),
       warnPct > 0 && warnPct < 100 && h('div', { className: 'ftx-thr-mark', style: { left: `${warnPct}%` } }),
     ),

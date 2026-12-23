@@ -138,8 +138,11 @@ export const BASE_CALC_SCENARIOS = [
     fields: [
       { key: 'purchaseGrossCny', label: '含税采购金额（元，如 113）', def: '113' },
       { key: 'exportFobCny', label: '出口离岸价 FOB（元，如 135.60）', def: '135.60' },
+      { key: 'exportDate', label: '报关单出口日期（必填，不填则待确认）', type: 'date', def: '' },
+      { key: 'productCategory', label: '2026#2/#29/#20 适用分期品类（可选）', type: 'select', def: '', options: [{ value: '', label: '不限 / 默认通用' }, { value: 'battery_22', label: '22 项电池（2027-01-01 退税归零 / 2027-09-01 起 4%）' }, { value: 'nev_67', label: '67 项新能源汽车（2027-04-01 起 13%→9%）' }, { value: 'bamboo_ecig_24', label: '24 项竹木与电子烟具 8543400010（2027-04-01 取消）' }, { value: 'pv_general', label: '常规光伏电池（2027-04-01 起 2%，2028-04-01 起 4%）' }] },
+      { key: 'policySimulation', label: '按政策模拟（没有实际出口日期时用，结果不是实际业务结果）', type: 'bool', def: false },
       { key: 'oldRebateRate', label: '原出口退税率（留空按品类默认：电池 0.06 / 光伏 0.09 / 新能源车 0.13）', def: '' },
-      { key: 'newRebateRate', label: '调整后退税率（留空按已知分期；未填日期时新能源车 0.09、其余 0）', def: '' },
+      { key: 'newRebateRate', label: '调整后退税率（留空按出口日期分期）', def: '' },
       { key: 'isConsumptionTaxItem', label: '属 2026#20 列明应税电池/光伏电池', type: 'bool', def: false },
       { key: 'isFinishedPowerBank', label: '为成品充电宝（用电充电系统，不在电池消费税范围）', type: 'bool', def: false },
     ],
@@ -154,8 +157,6 @@ export const BASE_CALC_SCENARIOS = [
       { key: 'oldConsumptionTaxExempt', label: '原口径下出口消费税退（免）税适用', type: 'bool', def: true },
       { key: 'purchasePriceIncludesConsumptionTax', label: '采购价已含生产环节消费税（外贸购进退消费税口径）', type: 'bool', def: false },
       { key: 'otherCostsCny', label: '其他物流/报关/佣金成本（元）', def: '0' },
-      { key: 'exportDate', label: '报关单出口日期（YYYY-MM-DD，用于 2027 分期与 2%→4% 门禁）', type: 'date', def: '' },
-      { key: 'productCategory', label: '2026#2/#29/#20 适用分期品类（可选）', type: 'select', def: '', options: [{ value: '', label: '不限 / 默认通用' }, { value: 'battery_22', label: '22 项电池（2027-01-01 退税归零 / 2027-09-01 起 4%）' }, { value: 'nev_67', label: '67 项新能源汽车（2027-04-01 起 13%→9%）' }, { value: 'bamboo_ecig_24', label: '24 项竹木与电子烟具 8543400010（2027-04-01 取消）' }, { value: 'pv_general', label: '常规光伏电池（2027-04-01 起 2%，2028-04-01 起 4%）' }] },
     ],
   },
   {

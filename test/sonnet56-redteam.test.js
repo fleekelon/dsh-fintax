@@ -14,7 +14,7 @@ const impact = (params) => calculate('export_rebate_cancel_impact', { purchaseGr
 
 test('P0-1 竹木/电子烟具生效日前沿用原退税率，不得提前按取消测算', () => {
   for (const exportDate of ['2026-12-22', '2027-03-31']) {
-    const r = impact({ productCategory: 'bamboo_ecig_24', exportDate })
+    const r = impact({ productCategory: 'bamboo_ecig_24', exportDate, policySimulation: true })
     assert.equal(r.newRebateRate, r.oldRebateRate)
     assert.equal(r.profitDelta, 0)
     assert.equal(r.fobRaiseNeeded, 0)
@@ -22,22 +22,22 @@ test('P0-1 竹木/电子烟具生效日前沿用原退税率，不得提前按�
     assert.equal(r.stageStatus.bambooEcig24CancelEffective, false)
     assert.ok(r.warnings.some((w) => w.includes('尚未生效') && w.includes('2027-04-01')))
     assert.ok(r.warnings.some((w) => w.includes('原退税率待填')))
-    assert.ok(r.summaryLine.startsWith('退税调整尚未生效'))
+    assert.ok(r.summaryLine.includes('退税调整尚未生效'))
   }
-  const effective = impact({ productCategory: 'bamboo_ecig_24', exportDate: '2027-04-01' })
+  const effective = impact({ productCategory: 'bamboo_ecig_24', exportDate: '2027-04-01', oldRebateRate: 0.13 })
   assert.equal(effective.newMode, 'deemed_domestic_vat')
   assert.equal(effective.newRebateRate, 0)
   assert.ok(!effective.warnings.some((w) => w.includes('尚未生效')))
 
   const custom = impact({ productCategory: 'bamboo_ecig_24', exportDate: '2026-12-22', oldRebateRate: 0.13 })
   assert.equal(custom.newRebateRate, 0.13)
-  const simulated = impact({ productCategory: 'bamboo_ecig_24', exportDate: '2026-12-22', newRebateRate: 0 })
+  const simulated = impact({ productCategory: 'bamboo_ecig_24', exportDate: '2026-12-22', oldRebateRate: 0.13, newRebateRate: 0 })
   assert.equal(simulated.newMode, 'deemed_domestic_vat')
-  assert.ok(simulated.summaryLine.startsWith('自定义模拟'))
+  assert.ok(simulated.summaryLine.startsWith('【政策模拟，非实际业务结果】'))
 })
 
 test('P1-1 常规光伏默认原退税率 9%，各品类生效日前不计下调', () => {
-  for (const params of [{ productCategory: 'pv_general' }, { productCategory: 'pv_general', exportDate: '2026-05-01' }]) {
+  for (const params of [{ productCategory: 'pv_general', policySimulation: true }, { productCategory: 'pv_general', exportDate: '2026-05-01' }]) {
     const r = impact(params)
     assert.equal(r.oldRebateRate, 0.09)
     assert.equal(r.newRebateRate, 0)
@@ -50,16 +50,16 @@ test('P1-1 常规光伏默认原退税率 9%，各品类生效日前不计下调
     assert.equal(r.profitDelta, 0)
   }
   assert.equal(impact({ productCategory: 'battery_22', exportDate: '2026-04-01' }).newRebateRate, 0.06)
-  const nev = impact({ productCategory: 'nev_67' })
+  const nev = impact({ productCategory: 'nev_67', policySimulation: true })
   assert.deepEqual([nev.oldRebateRate, nev.newRebateRate, nev.newMode, nev.fobRaiseNeeded], [0.13, 0.09, 'reduced_rebate', 4000])
-  assert.equal(impact({ productCategory: 'nev_67', newRebateRate: 0 }).newRebateRate, 0)
+  assert.equal(impact({ productCategory: 'nev_67', newRebateRate: 0, policySimulation: true }).newRebateRate, 0)
   const spec = getAllCalcSpecs().find((s) => s.code === 'export_rebate_cancel_impact')
   assert.match(spec.fields.find((f) => f.key === 'oldRebateRate').label, /光伏 0\.09/)
   assert.doesNotMatch(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), /光伏 0\.13/)
 })
 
 test('P2-6 未选品类按应税电池开征日；筷子提示只给竹木品类', () => {
-  const ct = { isConsumptionTaxItem: true, hasValidCmaReport: true, meetsNationalStandard: true, cmaScopeCovered: true }
+  const ct = { policySimulation: true, isConsumptionTaxItem: true, hasValidCmaReport: true, meetsNationalStandard: true, cmaScopeCovered: true }
   const early = impact({ ...ct, exportDate: '2026-08-31' })
   assert.equal(early.consumptionTaxApplies, false)
   assert.equal(early.domesticProductionConsumptionTaxCny, 0)
@@ -68,7 +68,7 @@ test('P2-6 未选品类按应税电池开征日；筷子提示只给竹木品类
 
   const chopsticks = (r) => r.warnings.some((w) => w.includes('木制一次性筷子'))
   assert.equal(chopsticks(impact({ ...ct, productCategory: 'battery_22', exportDate: '2027-01-05' })), false)
-  assert.equal(chopsticks(impact({ productCategory: 'bamboo_ecig_24', exportDate: '2027-04-05' })), true)
+  assert.equal(chopsticks(impact({ productCategory: 'bamboo_ecig_24', exportDate: '2027-04-05', oldRebateRate: 0.13 })), true)
 })
 
 const HEAD = 'Transaction Date,Type,Order,Financial Status,Currency,Amount,Discount Amount,Tax,Fee,Net,Payout ID,Note'

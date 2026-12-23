@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { exportRebateCancelImpact } from '../lib/calc.js'
 
-const raise = (p) => Math.round(exportRebateCancelImpact(p).fobRaiseNeeded * 100)
+const raise = (p) => Math.round(exportRebateCancelImpact({ policySimulation: true, ...p }).fobRaiseNeeded * 100)
 const same = (purchaseGrossCny, exportFobCny, otherCostsCny = 0, rate = 0.13) => ({ purchaseGrossCny, exportFobCny, otherCostsCny, oldRebateRate: rate, newRebateRate: rate })
 
 test('原、新退税率相同：大额批次不再建议提价 0.01 元', () => {

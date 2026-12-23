@@ -6,11 +6,13 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { deflateRawSync } from 'node:zlib'
 import { apply, createFintaxApiHandler } from '../index.js'
-import { annualBonusIit, calculate, cbecAssessedCit, exportRebateCancelImpact, CalcInputError } from '../lib/calc.js'
+import { annualBonusIit, calculate, cbecAssessedCit, exportRebateCancelImpact as rebateImpact, CalcInputError } from '../lib/calc.js'
 import { excelSerialToIsoDate, fmtAmount, parsePlatformStatement, parseStatementBuffer } from '../lib/statement.js'
 import { buildConsolidatedReconcile, renderDiagnosticReportHtml, renderDiagnosticReportMd } from '../lib/report.js'
 import { clearImaCache, searchImaKnowledge } from '../lib/ima.js'
 import { withLocalWriteLock, writeLocalJson } from '../lib/local_store.js'
+// 这些用例核对算术与门禁，不对应具体批次，统一走政策模拟；缺日期待确认见 rebate-effective-date.test.js。
+const exportRebateCancelImpact = (p) => rebateImpact({ policySimulation: true, ...p })
 
 function crc32(buf) {
   let c = 0xffffffff
@@ -186,7 +188,7 @@ test('v0.8.6 /api/fintax/calc 参数错误透传（HTTP 400 明确中文提示�
 
   const ok = await mockApiCall(handler, 'POST', '/api/fintax/calc', {
     scenario: 'export_rebate_cancel_impact',
-    params: { purchaseGrossCny: 113, exportFobCny: 135.6, oldRebateRate: 0.06, newRebateRate: 0 },
+    params: { purchaseGrossCny: 113, exportFobCny: 135.6, oldRebateRate: 0.06, newRebateRate: 0, policySimulation: true },
   })
   assert.equal(ok.statusCode, 200)
   assert.equal(ok.json.ok, true)
@@ -197,6 +199,7 @@ test('v0.8.6 /api/fintax/calc 参数错误透传（HTTP 400 明确中文提示�
 
 test('v0.8.6 第 11 大引擎 export_rebate_cancel_impact：2026#11 视同内销、成品充电宝豁免与 CMA 报告门禁', () => {
   const base = calculate('export_rebate_cancel_impact', {
+    policySimulation: true,
     purchaseGrossCny: 113,
     exportFobCny: 135.6,
     vatRate: 0.13,

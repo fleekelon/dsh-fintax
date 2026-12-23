@@ -872,3 +872,18 @@ test('v0.7 归档隐私守卫：传入原始明细字段会被过滤，绝不落
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('TikTok Shop 订单页与放款页币种不同：停止合计；同币种照常出数', () => {
+  const book = (payoutCurrency) => makeFakeXlsx([
+    ['Orders', [
+      ['statement id', 'statement date', 'type', 'order id', 'region', 'currency', 'gross sales', 'tiktok shop commission fee', 'total settlement amount'],
+      ['S1', '2026-11-03', 'Order', 'O1', 'US', 'USD', '100', '-10', '90'],
+    ]],
+    ['Payouts', [['Statement ID', 'Payout Date', 'Payout Amount', 'Currency'], ['S1', '2026-11-20', '90', payoutCurrency]]],
+  ])
+  const [same] = parseStatementBuffer(book('USD'), 'tiktok.xlsx')
+  assert.deepEqual([fmtAmount(same.grossSales), fmtAmount(same.actualPayout), same.mixedCurrencies], ['100.00', '90.00', undefined])
+  const [mixed] = parseStatementBuffer(book('GBP'), 'tiktok.xlsx')
+  assert.deepEqual(mixed.mixedCurrencies, ['USD', 'GBP'])
+  assert.deepEqual([mixed.grossSales, mixed.actualPayout], [null, null])
+})

@@ -109,7 +109,7 @@ check('R21','常规光伏四个百分点生效后零税率不能绕过',{...ct,p
 check('R22','明确品类时默认按生效档，显式冲突标注模拟',[
  {productCategory:'nev_67',exportDate:'2027-04-01',},
  {productCategory:'battery_22',exportDate:'2027-01-01',newRebateRate:0.06},
- {productCategory:'bamboo_ecig_24',exportDate:'2027-04-01',newRebateRate:0.09}
+ {productCategory:'bamboo_ecig_24',exportDate:'2027-04-01',oldRebateRate:0.13,newRebateRate:0.09}
 ],ps=>ps.map(p=>{const r=impact({purchaseGrossCny:113,exportFobCny:135.6,...p});return [r.newRebateRate,r.newVatRefund,r.summaryLine.includes('模拟')] }),[[0.09,9,false],[0.06,6,true],[0.09,9,true]])
 check('R23','退运截止日不能越过四位年份后截断',{exportValueCny:100,customsCode:'1210',exportDate:'2026-12-31',zoneExitDate:'9999-12-31'},p=>attempt(()=>calc('cbec_return_duty_exempt',p).returnDeadline),'INVALID_CALC_INPUT')
 
@@ -178,7 +178,7 @@ check('R34','按自定义低基准税率推算的崖点示例不得固定为十�
  return [r.cliffComparison.taxAt3mSmallLowProfit,r.steps.join('').includes('150,000')]
 },[90000,false])
 
-check('R35','附加参考值应以展示的应纳增值税为基数',{purchaseGrossCny:113,exportFobCny:113.37},p=>{
+check('R35','附加参考值应以展示的应纳增值税为基数',{policySimulation:true,purchaseGrossCny:113,exportFobCny:113.37},p=>{
  const r=impact(p)
  return [r.newVatPayable,Number(r.warnings.join('').match(/约增税 ([\d.]+)/)[1])]
 },[0.04,0])
@@ -222,7 +222,7 @@ test('光伏零输入与归一税率等价，含税采购不重复扣减，CMA �
     ['2028-03-31', true, 0.02, 0, null],
     ['2028-04-01', false, 0.04, 0, null],
   ]) {
-    const p = { ...ct, productCategory: 'pv_general', exportDate, hasValidCmaReport: report,
+    const p = { ...ct, policySimulation: !exportDate, productCategory: 'pv_general', exportDate, hasValidCmaReport: report,
       purchasePriceIncludesConsumptionTax: true, consumptionTaxRate: 0 }
     const r = impact(p)
     assert.deepEqual(r, impact({ ...p, consumptionTaxRate: exportDate ? 0.02 : 0.04 }))
@@ -298,4 +298,27 @@ test('进口超限仅凭 withinLimit=false 即点亮标题预警', () => {
     const title = flat(view).find(x => x.props?.style?.fontSize === 18 && x.props.className === 'ftx-num')
     assert.equal(title.props.style.color, withinLimit === false ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)')
   }
+})
+
+test('退税试算界面：待确认不出数，模拟结果在复制文本和横幅里都有标识', () => {
+  const code = 'export_rebate_cancel_impact'
+  const spec = specs.find((s) => s.code === code)
+  assert.ok(['exportDate', 'policySimulation'].every((k) => spec.fields.some((f) => f.key === k)), '出口日期和政策模拟要在主表单里')
+  const defaults = buildInitialValues(spec)
+  assert.equal(defaults.policySimulation, false)
+  const show = (extra) => {
+    const r = calc(code, { purchaseGrossCny: 113, exportFobCny: 135.6, ...extra })
+    let copied = ''
+    const view = mount('tab_calc', 'CalculatorTab', { 0: code, 8: r })({ t: {}, isZh: true, onCopyText: (_, text) => { copied = text } })
+    flat(view).find((x) => x.type === 'button' && words(x) === '复制结果去对话').props.onClick()
+    return { page: words(view), copied }
+  }
+  const pending = show({})
+  assert.match(pending.page, /待确认：必要信息没填齐，没有计算/)
+  assert.match(pending.copied, /因信息未填齐没有出数/)
+  const simulated = show({ policySimulation: true, productCategory: 'battery_22' })
+  assert.match(simulated.page, /政策模拟，非实际业务结果。不能用于报价定稿/)
+  assert.match(simulated.copied, /【政策模拟，非实际业务结果】未填出口日期，假设 2027-01-01/)
+  const actual = show({ exportDate: '2027-01-05', productCategory: 'battery_22' })
+  assert.doesNotMatch(actual.page + actual.copied, /待确认：|非实际业务结果。/)
 })

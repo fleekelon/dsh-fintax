@@ -78,7 +78,7 @@ test('Wave2A-1: us_t86_vs_9810_ddp FIOR 零 $20M、19 CFR §110.2(b) 原文、en
 
 test('Wave2A-2: export_rebate_cancel_impact 2027-09-01/2028-04-01 消费税 2% 终止门禁与 stageStatus', () => {
   const base = {
-    purchaseGrossCny: 113000, exportFobCny: 135600,
+    policySimulation: true, purchaseGrossCny: 113000, exportFobCny: 135600,
     isConsumptionTaxItem: true, hasValidCmaReport: true,
     meetsNationalStandard: true, cmaScopeCovered: true,
     consumptionTaxRate: 0.02, exportConsumptionTaxExempt: false,
@@ -194,6 +194,6 @@ test('Wave2A-4: IMA 新短词锚点（外汇名录/1039外汇/301豁免/东盟3.
   assert.ok(queries.slice(1).includes('W-8BEN-E'))
 
   // Also verify calculate() dispatch works cleanly
-  const r = calculate('export_rebate_cancel_impact', { purchaseGrossCny: 113, exportFobCny: 135.6, exportDate: '2027-04-05' })
+  const r = calculate('export_rebate_cancel_impact', { purchaseGrossCny: 113, exportFobCny: 135.6, exportDate: '2027-04-05', productCategory: 'nev_67' })
   assert.equal(r.stageStatus.nev67Reduced9PctEffective, true)
 })

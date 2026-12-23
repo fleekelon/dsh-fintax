@@ -314,8 +314,10 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
   }
   const refText = (item) => (typeof item === 'string' ? item : item?.ref || '')
   const headline = formatHeadline(result)
+  const isPending = result?.status === 'pending_confirmation'
+  const isSimulated = result?.resultType === 'policy_simulation'
   const aiPrompt = result
-    ? `我已用财税工作台本地引擎完成【${result.scenario}】计算（结论：${headline}）。请结合我的 IMA 财税知识库核对相关现行政策文号（${(result.policyRefs || []).map(refText).filter(Boolean).join('、')}）及实操注意事项。`
+    ? `${isPending ? '我在财税工作台本地引擎试算' : '我已用财税工作台本地引擎完成'}【${result.scenario}】${isPending ? '，因信息未填齐没有出数' : '计算'}（结论：${headline}）。请结合我的 IMA 财税知识库核对相关现行政策文号（${(result.policyRefs || []).map(refText).filter(Boolean).join('、')}）及实操注意事项。`
     : ''
   const imaQuery = (result?.imaKeywords || sc.imaKeywords || [sc.zh]).slice(0, 3).join(' ')
 
@@ -422,8 +424,12 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
             'div',
             { className: 'ftx-card-hd' },
             h('h2', null, isZh ? '计算结果' : 'Result'),
-            h(ConfidenceBadge, { kind: 'sure', isZh }),
+            h(ConfidenceBadge, { kind: isPending || isSimulated ? 'ref' : 'sure', isZh }),
           ),
+          (isPending || isSimulated) &&
+            h('div', { className: 'ftx-notice', role: 'status' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, isPending
+              ? (isZh ? '待确认：必要信息没填齐，没有计算。补齐后重算；只想看政策影响，可把「按政策模拟」选为「是」。' : 'Pending: required facts are missing, nothing was calculated. Complete them, or turn on Policy Simulation.')
+              : (isZh ? '政策模拟，非实际业务结果。不能用于报价定稿、申报或入账。' : 'Policy simulation, not an actual business result. Do not use it for quoting, filing or booking.')))),
           h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true || result.withinLimit === false) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
           renderV9ResultCards({ code: sc.code, result, isZh }),
           h(

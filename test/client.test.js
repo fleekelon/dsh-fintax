@@ -1138,7 +1138,7 @@ test('月结勾选只属于当前这批账单：换客户不沿用，同批两�
     await flush()
   }
   const rows = (ui) => [...tree(ui.radar())].filter((el) => el.props.className === 'ftx-risk-row').map((el) => el.props.title)
-  const finished = (ui) => JSON.stringify([...tree(ui.radar())].map((el) => el.children.filter((c) => typeof c === 'string'))).includes('可以交给老板')
+  const finished = (ui) => JSON.stringify([...tree(ui.radar())].map((el) => el.children.filter((c) => typeof c === 'string'))).includes('均由你手动标为已处理')
   const tick = (ui) => byText(ui.radar(), 'button', '标为已处理').props.onClick()
 
   const ui = open()
@@ -1171,4 +1171,57 @@ test('旧版本留下的勾选认不出属于哪一户，不再沿用', async (t
   await flush()
   await flush()
   assert.equal([...tree(ui.radar())].filter((el) => el.props.className === 'ftx-risk-row').length, 1)
+})
+
+const screenText = (node) => {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(screenText).join('\n')
+  return node?.props ? screenText(node.children) : ''
+}
+
+async function loadBatch(t, payload) {
+  const ui = workbench((path) => path.endsWith('/parse') ? response({ elapsedMs: 1, ...payload }) : apiFallback(path))
+  t.after(() => ui.unmount())
+  importFiles(ui.radar, [{ name: 'temu.csv', size: 3 }])
+  await flush()
+  await flush()
+  return ui
+}
+
+test('混币种账单：界面写明未汇总，勾完事项也不出现完成页', async (t) => {
+  const nulls = Object.fromEntries(['grossSales', 'taxReportingGrossRef', 'totalFees', 'actualPayout', 'statementPayoutDiff', 'horizontalDiffTotal', 'horizontalBalanced'].map((k) => [k, null]))
+  const ui = await loadBatch(t, {
+    summaries: [{ platform: 'Temu', site: 'US', role: 'sales_platform', period: '2026-11', currency: '待确认币种', rawRowCount: 2, payoutEvidenceCount: 0, mixedCurrencies: ['USD', 'EUR'], ...nulls,
+      anomalies: [{ severity: 'P0-阻断', category: 'Temu 账单混有多个币种（USD、EUR）', refId: '异常 1', amount: '', detail: '按币种拆分' }] }],
+    consolidated: { ready: false, missingCurrencies: [], mixedCurrencySheets: [{ platform: 'Temu', site: 'US', currencies: ['USD', 'EUR'] }], coverageComplete: true },
+  })
+  byTextDeep(ui.radar(), 'button', '原币对账明细').props.onClick()
+  for (const step of ['勾选前', '勾选后']) {
+    const text = screenText(ui.radar())
+    assert.match(text, /混有多个币种，不能直接相加，已停止合计/, step)
+    assert.match(text, /账单混有多个币种，先拆分再导入/, step)
+    assert.match(text, /混币种，未合计/, step)
+    assert.match(text, /未核对/, step)
+    assert.equal(text.split('未汇总').length - 1 >= 4, true, '四张数字卡都写未汇总')
+    assert.doesNotMatch(text, /null|undefined|NaN|0\.0%|已核平|¥0|待补凭证\n|直接相加，不要引用|确认汇率再重算/, step)
+    assert.doesNotMatch(text, /事项已全部标记，待复核|查看复核状态/, step)
+    if (step === '勾选前') byText(ui.radar(), 'button', '标为已处理').props.onClick()
+  }
+})
+
+test('勾完全部事项：只说是人工标记、凭证未核验，不说可以交给老板', async (t) => {
+  const totals = { grossCny: 1000, refundCny: 0, netSalesCny: 1000, feesCny: 100, payoutCny: 0, subsidyCny: 0, payoutEvidenceCount: 0 }
+  const sheet = { platform: 'Stripe', role: 'sales', period: '2026-11', currency: 'CNY', rawRowCount: 2, payoutEvidenceCount: 0, actualPayout: '0.00', horizontalBalanced: true,
+    anomalies: [{ severity: 'P0', category: '拒付', refId: 'x', amount: '1', detail: '争议' }] }
+  const ui = await loadBatch(t, { summaries: [sheet], consolidated: { ready: true, totals } })
+  byText(ui.radar(), 'button', '标为已处理').props.onClick()
+  const text = screenText(ui.radar())
+  assert.match(text, /事项已全部标记，待复核/)
+  assert.match(text, /1 件事项，均由你手动标为已处理。系统没有收到或核验处理凭证，不代表问题已经解决/)
+  assert.match(text, /未导入银行回单，资金到账未核对/)
+  assert.match(text, /请财务对照原始凭证复核/)
+  assert.match(text, /平台放款 待补凭证/)
+  assert.doesNotMatch(text, /交给老板|体检做完|已全部处理|已完成核对|安心导出/)
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /可以交给老板|体检做完了|事项已处理完毕|ready to export|全部账单已核平/i)
 })
