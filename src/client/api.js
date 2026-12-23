@@ -93,6 +93,22 @@ export async function callApi(path, options = {}) {
   }
 }
 
+// 账单内容指纹（53 位散列，非加密用途）：只用于区分两批账单，本地存储中不含账单明细。
+export function contentFingerprint(files) {
+  let a = 0xdeadbeef
+  let b = 0x41c6ce57
+  for (const { dataBase64 } of files) {
+    for (let i = 0; i <= dataBase64.length; i++) {
+      const c = i < dataBase64.length ? dataBase64.charCodeAt(i) : 10 // 以换行分隔文件
+      a = Math.imul(a ^ c, 2654435761)
+      b = Math.imul(b ^ c, 1597334677)
+    }
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
+
 export function fileToBase64(file, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()

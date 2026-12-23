@@ -2,6 +2,15 @@
 
 All notable changes to `dsh-fintax` will be documented in this file.
 
+## [Unreleased]
+
+### Fixed (Statement Check-Off, Rebate & Report Defects)
+- **Month-End Checkmarks Leaking Across Clients (`src/client/tab_audit.js`, `src/client/audit_tables.js`, `src/client/api.js`)**: "Mark as handled" state was keyed by platform, month and row count only, so a second client with the same shape could open straight on the "all done" screen. The key now includes a content fingerprint of the imported files, and two same-platform files in one batch no longer share checkmarks. Checkmarks saved by earlier versions cannot be attributed to a client and are not reused.
+- **Extra 0.01 at an Unchanged Rebate Rate (`lib/calc_extra.js`)**: `export_rebate_cancel_impact` rounding tolerance now scales with the batch amount, so batches above about 4.19 million CNY no longer suggest a one-cent price increase when the old and new rates are equal.
+- **Mixed Currencies in One Statement (`lib/statement_shared.js`, `lib/platforms_extra.js`, `lib/statement_core.js`)**: Temu, TikTok Shop and Amazon statements that contain more than one currency now raise a P0 item naming the currencies and asking for one file per currency.
+- **Reports Silently Stopping at 30 Items (`lib/report_core.js`)**: HTML and Markdown reports list every P0/P1 item; only P2 items beyond 30 are folded, with the number left out stated.
+- **Rebate Changes Applied Before They Take Effect (`lib/calc_extra.js`)**: bamboo/e-cigarette items keep their old rebate rate until 2027-04-01 (batteries and PV likewise before 2026-04-01). Without an export date the result now states that it assumes the change is in effect; undated NEVs compare 13% with 9%.
+
 ## [0.9.4] - 2026-12-19
 
 ### Fixed (Red-Team Verified Bug Fixes & Regression Suite)

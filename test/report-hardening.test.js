@@ -263,3 +263,33 @@ test('独立站订单（Shopify）与支付网关（PayPal/Stripe）同批双导
   assert.equal(withStripe.totals.grossCny, 750)
   assert.equal(withStripe.dtcGatewayOverlap?.excludedGatewayGrossCny, 750)
 })
+
+test('派活清单逐条列出全部 P0/P1，仅折叠超量 P2 并写明未列条数', () => {
+  const countIn = (text, tag) => new Set(text.match(new RegExp(`${tag}类\\d{4}号`, 'g')) || []).size
+  const render = (p0, p1, p2) => {
+    const s = finalizeSummary(statement())
+    const make = (tag, severity, n) => Array.from({ length: n }, (_, i) => ({
+      severity, category: `${tag}类${String(i).padStart(4, '0')}号`, refId: `R-${i}`, amount: '100.00', detail: '说明',
+    }))
+    // 故意倒序放入，确认高优先级不会被低优先级挤掉
+    s.anomalies = [...make('丙', 'P2-关注', p2), ...make('乙', 'P1-高危', p1), ...make('甲', 'P0-阻断', p0)]
+    return {
+      md: renderDiagnosticReportMd({ summaries: [s] }),
+      html: renderDiagnosticReportHtml({ summaries: [s] }),
+      csv: renderAnomaliesCsv({ summaries: [s] }),
+    }
+  }
+
+  for (const [p0, p1, p2] of [[0, 0, 0], [30, 0, 0], [31, 0, 0], [86, 0, 0], [30, 20, 5], [1000, 40, 0], [0, 0, 30], [2, 3, 31], [40, 40, 100]]) {
+    const out = render(p0, p1, p2)
+    const label = `P0=${p0} P1=${p1} P2=${p2}`
+    const hidden = Math.max(0, p2 - 30)
+    for (const format of ['md', 'html']) {
+      assert.equal(countIn(out[format], '甲'), p0, `${label} ${format} 必须列全 P0`)
+      assert.equal(countIn(out[format], '乙'), p1, `${label} ${format} 必须列全 P1`)
+      assert.equal(countIn(out[format], '丙'), p2 - hidden, `${label} ${format} P2 列出条数`)
+      assert.equal(out[format].includes(`另有 ${hidden} 条 P2 关注项未在此列出`), hidden > 0, `${label} ${format} 折叠提示`)
+    }
+    assert.equal(countIn(out.csv, '甲') + countIn(out.csv, '乙') + countIn(out.csv, '丙'), p0 + p1 + p2, `${label} CSV 始终全量`)
+  }
+})

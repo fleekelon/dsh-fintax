@@ -20,6 +20,14 @@ export function calmIssueCopy(category, channel, isZh = true) {
         : '1. Keep personal-account bank slips and business purpose records; 2. Route future payouts to a corporate bank account; 3. Verify IIT and agreements with your accountant if treated as dividend or loan.',
     }
   }
+  if (/混有多个币种/.test(cat)) {
+    return {
+      title: cat,
+      guide: isZh
+        ? '1. 在原表按币种筛选，每个币种另存一份账单；2. 重新导入拆好的几份；3. 当前这份的合计把不同币种直接相加，不要引用。'
+        : '1. Filter the source file by currency and save one file per currency; 2. Re-import the split files; 3. Do not use the current totals — they add different currencies together.',
+    }
+  }
   if (/全托管|半托管|混表|混同/.test(cat)) {
     return {
       title: isZh ? '全托管与半托管混表' : 'Mixed managed & self-operated modes',
@@ -98,7 +106,7 @@ export function buildUnifiedIssues(data, confirmedFxRates = null, isZh = true) {
   const s3 = data?.consolidated?.fundChain?.stage3 || null
   const fc = data?.consolidated?.fundChain || null
 
-  for (const s of data?.summaries || []) {
+  for (const [sIdx, s] of (data?.summaries || []).entries()) {
     const pName = s.platform || s.bankLabel || (isZh ? '跨境账单' : 'Statement')
     const ccy = s.currency || 'CNY'
     const scope = `${pName}（${s.site || 'CN'} · ${ccy}）`
@@ -147,7 +155,7 @@ export function buildUnifiedIssues(data, confirmedFxRates = null, isZh = true) {
       }
 
       list.push({
-        id: `sum-${pName}-${idx}-${cat || idx}`,
+        id: `sum-${sIdx}-${pName}-${idx}-${cat || idx}`,
         sev,
         title: calm.title,
         rawCategory: cat || calm.title,

@@ -1,7 +1,7 @@
 // Tab 1: Calm Statement Check Workbench (Scheme C: 12 rules, 6 states, source drawer, check-off progress, threshold meters).
 
 import { DEMO_FX, MAX_UPLOAD_FILES, MAX_UPLOAD_BYTES } from './constants.js'
-import { callApi, downloadText, fileToBase64, getNextFilingDeadline, money, numericFxRates, useLatestRequest } from './api.js'
+import { callApi, contentFingerprint, downloadText, fileToBase64, getNextFilingDeadline, money, numericFxRates, useLatestRequest } from './api.js'
 import { ConfidenceBadge, CoverageDetails, Icon, SideDrawer, ThresholdMeter } from './components.js'
 import { renderStage3FundChainPanel } from './stage3_panel.js'
 import { buildUnifiedIssues, renderCheckResultCard, renderOriginReconcilePanel } from './audit_tables.js'
@@ -299,7 +299,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
         encoded.push({ name: f.name, dataBase64: await fileToBase64(f, request.signal) })
       }
       if (!request.isCurrent()) return
-      const batch = { files: encoded }
+      const batch = { files: encoded, fingerprint: contentFingerprint(encoded) }
       setSource(batch)
       await runParse(batch, { request, isNew: true })
     } catch (e) {
@@ -439,9 +439,11 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   }, [data, reportPayload, source])
   const unifiedIssues = useMemo(() => buildUnifiedIssues(data, confirmedFxRates, isZh), [data, confirmedFxRates, isZh])
   const batchKey = useMemo(() => {
-    if (!data?.summaries?.length) return ''
-    return data.summaries.map((s) => `${s.platform || s.bankLabel}:${s.period}:${s.rawRowCount || 0}`).join('|')
-  }, [data])
+    if (!data?.summaries?.length || !source) return ''
+    // 两户的平台、月份、行数可能完全相同，须带上账单内容指纹，换客户后才不会沿用上一户的勾选。
+    const batchId = source.demo ? `demo-${source.demo}` : source.fingerprint
+    return [batchId, ...data.summaries.map((s) => `${s.platform || s.bankLabel}:${s.period}:${s.rawRowCount || 0}`)].join('|')
+  }, [data, source])
   const resolvedSet = useMemo(() => new Set(Array.isArray(resolvedStore[batchKey]) ? resolvedStore[batchKey] : []), [resolvedStore, batchKey])
   const onToggleResolve = (issueId, isDone) => {
     if (!batchKey) return

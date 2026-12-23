@@ -41,7 +41,7 @@ function byTextDeep(node, type, text) {
 }
 
 // Exercise component callbacks through the normal Host slots, independent of a browser installation.
-function workbench(fetch, clipboard = async () => {}) {
+function workbench(fetch, clipboard = async () => {}, localStorage = undefined) {
   let mounted
   let reads = 0
   let lateWrites = 0
@@ -102,7 +102,7 @@ function workbench(fetch, clipboard = async () => {}) {
       slots: { inject: (_, fn) => fn(), register: (meta, render) => slots.set(meta.name, render) },
     }) },
   }
-  runInNewContext(source, { window, document, navigator: { clipboard: { writeText: clipboard } }, FileReader, fetch, AbortController, URL, setTimeout, clearTimeout, console })
+  runInNewContext(source, { window, document, navigator: { clipboard: { writeText: clipboard } }, FileReader, fetch, localStorage, AbortController, URL, setTimeout, clearTimeout, console })
   const fibers = []
   function unmount(fiber) {
     if (fiber.closed) return
@@ -1116,4 +1116,59 @@ test('Wave2A: annual tab auto-infers 2027 when history contains 2027-01 and prov
   ui.annual()
   await flush()
   assert.ok(annualQueries.filter((q) => q.includes('year=2026')).length >= 2)
+})
+
+test('月结勾选只属于当前这批账单：换客户不沿用，同批两份同平台账单互不影响', async (t) => {
+  const kept = new Map()
+  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) }
+  // 两户的平台、月份、行数、事项类别和位置都相同，只有账单内容不同
+  const stripe = (owner) => ({ platform: 'Stripe', role: 'sales', period: '2026-11', currency: 'CNY', rawRowCount: 2,
+    anomalies: [{ severity: 'P0', category: '拒付', refId: owner, amount: '1', detail: `${owner}的争议` }] })
+  const content = (owner) => Buffer.from(`${owner}的账单`).toString('base64')
+  let summaries
+  const open = () => {
+    const ui = workbench((path) => path.endsWith('/parse') ? response({ summaries, elapsedMs: 1 }) : apiFallback(path), undefined, storage)
+    t.after(() => ui.unmount())
+    return ui
+  }
+  const load = async (ui, ...owners) => {
+    summaries = owners.map(stripe)
+    importFiles(ui.radar, owners.map((owner) => ({ name: 'stripe.csv', size: 3, content: content(owner) })))
+    await flush()
+    await flush()
+  }
+  const rows = (ui) => [...tree(ui.radar())].filter((el) => el.props.className === 'ftx-risk-row').map((el) => el.props.title)
+  const finished = (ui) => JSON.stringify([...tree(ui.radar())].map((el) => el.children.filter((c) => typeof c === 'string'))).includes('可以交给老板')
+  const tick = (ui) => byText(ui.radar(), 'button', '标为已处理').props.onClick()
+
+  const ui = open()
+  await load(ui, '甲')
+  tick(ui)
+  assert.deepEqual([rows(ui), finished(ui)], [[], true])
+  await load(ui, '乙')
+  assert.deepEqual([rows(ui), finished(ui)], [['乙的争议'], false], '乙的事项不能因为甲勾过就算处理完')
+  await load(ui, '甲')
+  assert.equal(finished(ui), true, '重新导入同一份账单，原来的勾选还在')
+
+  const reopened = open()
+  await load(reopened, '甲')
+  assert.equal(finished(reopened), true, '关掉再打开也还在')
+
+  await load(ui, '甲', '乙')
+  tick(ui)
+  assert.deepEqual([rows(ui).length, finished(ui)], [1, false], '勾掉一份，另一份的同类事项仍待处理')
+  tick(ui)
+  assert.equal(finished(ui), true)
+  const saved = JSON.stringify([...kept])
+  for (const secret of ['争议', content('甲'), content('乙')]) assert.equal(saved.includes(secret), false, '本地只存指纹，不存账单内容')
+})
+
+test('旧版本留下的勾选认不出属于哪一户，不再沿用', async (t) => {
+  const old = JSON.stringify({ 'Stripe:2026-11:1': ['sum-Stripe-0-拒付'] })
+  const ui = workbench((path) => path.endsWith('/parse') ? response(batchResult()) : apiFallback(path), undefined, { getItem: () => old, setItem() {} })
+  t.after(() => ui.unmount())
+  importFiles(ui.radar, [{ name: 'stripe.csv', size: 3 }])
+  await flush()
+  await flush()
+  assert.equal([...tree(ui.radar())].filter((el) => el.props.className === 'ftx-risk-row').length, 1)
 })

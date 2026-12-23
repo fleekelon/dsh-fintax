@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): 1d991adb8fa14b13
+ * Source SHA-256 (prefix): d72504e1f6fc7132
  *
  * dsh-fintax v0.9.4 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -672,6 +672,22 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // 账单内容指纹（53 位散列，非加密用途）：只用于区分两批账单，本地存储中不含账单明细。
+    function contentFingerprint(files) {
+      let a = 0xdeadbeef
+      let b = 0x41c6ce57
+      for (const { dataBase64 } of files) {
+        for (let i = 0; i <= dataBase64.length; i++) {
+          const c = i < dataBase64.length ? dataBase64.charCodeAt(i) : 10 // 以换行分隔文件
+          a = Math.imul(a ^ c, 2654435761)
+          b = Math.imul(b ^ c, 1597334677)
+        }
+      }
+      a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+      b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+      return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+    }
+
     function fileToBase64(file, signal) {
       return new Promise((resolve, reject) => {
         signal.throwIfAborted()
@@ -1077,8 +1093,8 @@ window.__ModuleLoader__.load({
         fields: [
           { key: 'purchaseGrossCny', label: '含税采购金额（元，如 113）', def: '113' },
           { key: 'exportFobCny', label: '出口离岸价 FOB（元，如 135.60）', def: '135.60' },
-          { key: 'oldRebateRate', label: '原出口退税率（如电池 0.06 / 光伏 0.13）', def: '' },
-          { key: 'newRebateRate', label: '调整后退税率（留空按已知分期，未指定默认 0）', def: '' },
+          { key: 'oldRebateRate', label: '原出口退税率（留空按品类默认：电池 0.06 / 光伏 0.09 / 新能源车 0.13）', def: '' },
+          { key: 'newRebateRate', label: '调整后退税率（留空按已知分期；未填日期时新能源车 0.09、其余 0）', def: '' },
           { key: 'isConsumptionTaxItem', label: '属 2026#20 列明应税电池/光伏电池', type: 'bool', def: false },
           { key: 'isFinishedPowerBank', label: '为成品充电宝（用电充电系统，不在电池消费税范围）', type: 'bool', def: false },
         ],
@@ -1689,6 +1705,14 @@ window.__ModuleLoader__.load({
             : '1. Keep personal-account bank slips and business purpose records; 2. Route future payouts to a corporate bank account; 3. Verify IIT and agreements with your accountant if treated as dividend or loan.',
         }
       }
+      if (/混有多个币种/.test(cat)) {
+        return {
+          title: cat,
+          guide: isZh
+            ? '1. 在原表按币种筛选，每个币种另存一份账单；2. 重新导入拆好的几份；3. 当前这份的合计把不同币种直接相加，不要引用。'
+            : '1. Filter the source file by currency and save one file per currency; 2. Re-import the split files; 3. Do not use the current totals — they add different currencies together.',
+        }
+      }
       if (/全托管|半托管|混表|混同/.test(cat)) {
         return {
           title: isZh ? '全托管与半托管混表' : 'Mixed managed & self-operated modes',
@@ -1767,7 +1791,7 @@ window.__ModuleLoader__.load({
       const s3 = data?.consolidated?.fundChain?.stage3 || null
       const fc = data?.consolidated?.fundChain || null
 
-      for (const s of data?.summaries || []) {
+      for (const [sIdx, s] of (data?.summaries || []).entries()) {
         const pName = s.platform || s.bankLabel || (isZh ? '跨境账单' : 'Statement')
         const ccy = s.currency || 'CNY'
         const scope = `${pName}（${s.site || 'CN'} · ${ccy}）`
@@ -1816,7 +1840,7 @@ window.__ModuleLoader__.load({
           }
 
           list.push({
-            id: `sum-${pName}-${idx}-${cat || idx}`,
+            id: `sum-${sIdx}-${pName}-${idx}-${cat || idx}`,
             sev,
             title: calm.title,
             rawCategory: cat || calm.title,
@@ -2399,7 +2423,7 @@ window.__ModuleLoader__.load({
             encoded.push({ name: f.name, dataBase64: await fileToBase64(f, request.signal) })
           }
           if (!request.isCurrent()) return
-          const batch = { files: encoded }
+          const batch = { files: encoded, fingerprint: contentFingerprint(encoded) }
           setSource(batch)
           await runParse(batch, { request, isNew: true })
         } catch (e) {
@@ -2539,9 +2563,11 @@ window.__ModuleLoader__.load({
       }, [data, reportPayload, source])
       const unifiedIssues = useMemo(() => buildUnifiedIssues(data, confirmedFxRates, isZh), [data, confirmedFxRates, isZh])
       const batchKey = useMemo(() => {
-        if (!data?.summaries?.length) return ''
-        return data.summaries.map((s) => `${s.platform || s.bankLabel}:${s.period}:${s.rawRowCount || 0}`).join('|')
-      }, [data])
+        if (!data?.summaries?.length || !source) return ''
+        // 两户的平台、月份、行数可能完全相同，须带上账单内容指纹，换客户后才不会沿用上一户的勾选。
+        const batchId = source.demo ? `demo-${source.demo}` : source.fingerprint
+        return [batchId, ...data.summaries.map((s) => `${s.platform || s.bankLabel}:${s.period}:${s.rawRowCount || 0}`)].join('|')
+      }, [data, source])
       const resolvedSet = useMemo(() => new Set(Array.isArray(resolvedStore[batchKey]) ? resolvedStore[batchKey] : []), [resolvedStore, batchKey])
       const onToggleResolve = (issueId, isDone) => {
         if (!batchKey) return
