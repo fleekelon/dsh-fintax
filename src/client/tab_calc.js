@@ -115,6 +115,7 @@ function renderV9ResultCards({ code, result, isZh }) {
   if (code === 'us_t86_vs_9810_ddp') {
     const ieepa = result.breakdown?.ieepaRefund || null
     const fior = result.breakdown?.fiorCtpatCompliance || null
+    const fl301 = result.breakdown?.forcedLabor301 || null
     const fiorBlocked = fior?.clearanceBlocked === true
     const fiorGraceWarning = !fiorBlocked && fior?.fiorGracePeriod === true && fior?.fiorCtpatCompliant === false
     const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
@@ -135,7 +136,7 @@ function renderV9ResultCards({ code, result, isZh }) {
           { className: `ftx-chain-cell${type11Ineligible ? ' warn' : ''}` },
           h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? 'Type 11 直邮单件净利' : 'Type 11 Direct Net/Unit'),
           h('b', { className: 'ftx-num', style: { fontSize: 17 } }, type11Ineligible ? (isZh ? '不适用 Type 11' : 'Ineligible') : `$${t11Profit}`),
-          h('span', { style: { fontSize: 12, color: type11Ineligible ? 'var(--ftx-p1-fg)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}` : `Duty $${t11Duty}/unit`)),
+          h('span', { style: { fontSize: 12, color: type11Ineligible ? 'var(--ftx-p1-fg)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}${fl301?.status === 'added' ? '（含 12.5% 附加税）' : ''}` : `Duty $${t11Duty}/unit${fl301?.status === 'added' ? ' (incl. 12.5%)' : ''}`)),
         ),
         h(
           'div',
@@ -153,6 +154,19 @@ function renderV9ResultCards({ code, result, isZh }) {
             h('span', { style: { fontSize: 12, color: achHold ? 'var(--ftx-p0-fg)' : 'var(--ftx-mut)', fontWeight: achHold ? 600 : 400 } }, achHold ? (isZh ? '先处理 · P0：ACE ACH Hold 暂缓退税' : 'P0: ACE ACH Hold pauses refund') : (ieepa.status || (isZh ? '窗口已校验' : 'Window verified'))),
           ),
       ),
+      fl301?.status === 'unconfirmed' &&
+        h(
+          'div',
+          { className: 'ftx-notice', style: { borderColor: 'var(--ftx-p1-line)', background: 'var(--ftx-p1-bg)', color: 'var(--ftx-p1-fg)' } },
+          h(
+            'div',
+            { className: 'ftx-notice-row' },
+            h(Icon, { kind: 'alert', size: 16 }),
+            h('span', null, isZh
+              ? `先确认：税率含不含美国 12.5% 附加税？2026-07-24 起，中国和香港原产货多数要加。如果没含，直邮每件再多交 $${fl301.type11DutyUsd}，净利降到 $${fl301.type11NetProfitIfNotIncludedUsd}；9810 每件再多交 $${fl301.ddpDutyUsd}，净利降到 $${fl301.ddpNetProfitIfNotIncludedUsd}。在表单里选「没含，帮我加上」可以重算。`
+              : `Check first: does your rate include the 12.5% Section 301 duty? From 2026-07-24 it applies to most China and Hong Kong origin goods. If not included, direct mail pays $${fl301.type11DutyUsd} more per unit (net $${fl301.type11NetProfitIfNotIncludedUsd}) and 9810 pays $${fl301.ddpDutyUsd} more (net $${fl301.ddpNetProfitIfNotIncludedUsd}). Choose "Not included, add it" in the form to recalculate.`),
+          ),
+        ),
       h(
         'div',
         {
@@ -212,14 +226,16 @@ function renderV9ResultCards({ code, result, isZh }) {
   return null
 }
 
-export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma }) {
+function buildAllInitialForms() {
+  const init = {}
+  for (const sc of CALC_SCENARIOS) init[sc.code] = buildInitialValues(sc)
+  return init
+}
+
+export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma, localResetNonce = 0 }) {
   const [activeCode, setActiveCode] = useState(CALC_SCENARIOS[0].code)
   const [searchTerm, setSearchTerm] = useState('')
-  const [forms, setForms] = useState(() => {
-    const init = {}
-    for (const sc of CALC_SCENARIOS) init[sc.code] = buildInitialValues(sc)
-    return init
-  })
+  const [forms, setForms] = useState(buildAllInitialForms)
   const [showAdv, setShowAdv] = useState(false)
   const [showSteps, setShowSteps] = useState(false)
   const [seededFromAudit, setSeededFromAudit] = useState(false)
@@ -227,6 +243,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
   const [err, setErr] = useState('')
   const [result, setResult] = useState(null)
   const [startCalculation, invalidateCalculation] = useLatestRequest()
+  const prevResetRef = useRef(localResetNonce)
 
   const sc = CALC_SCENARIOS.find((x) => x.code === activeCode) || CALC_SCENARIOS[0]
   const vals = forms[sc.code] || {}
@@ -237,6 +254,17 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
     setErr('')
     setBusy(false)
   }
+
+  // 换客户/清空本地数据时重置所有算税场景表单，避免残留上一家数值（不改动 useState 槽位顺序）。
+  useEffect(() => {
+    if (localResetNonce === prevResetRef.current) return
+    prevResetRef.current = localResetNonce
+    setForms(buildAllInitialForms())
+    setSeededFromAudit(false)
+    setShowAdv(false)
+    setShowSteps(false)
+    resetCalculation()
+  }, [localResetNonce, invalidateCalculation])
 
   const setField = (k, v) => {
     resetCalculation()
@@ -410,6 +438,7 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
           'div',
           { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
           h('button', { type: 'button', className: 'ftx-btn-pri', disabled: busy, onClick: () => runCalc(sc, vals) }, busy ? (isZh ? '计算中…' : 'Calculating…') : (isZh ? '立即计算' : 'Calculate')),
+          h('button', { type: 'button', className: 'ftx-btn-sec', disabled: busy, onClick: () => { resetCalculation(); setForms((prev) => ({ ...prev, [sc.code]: buildInitialValues(sc) })); setSeededFromAudit(false); setShowAdv(false); setShowSteps(false) } }, isZh ? '重置表单' : 'Reset form'),
           result && h('button', { type: 'button', className: 'ftx-btn-sec', onClick: () => onCopyText('calc-ai', aiPrompt) }, copiedKey === 'calc-ai' ? t.copied : (isZh ? '复制结果去对话' : 'Copy result')),
           result && typeof onOpenIma === 'function' &&
             h('button', { type: 'button', className: 'ftx-btn-sec', onClick: () => onOpenIma(imaQuery) }, t.imaQuickBtn, h('span', { className: 'ftx-badge net', style: { marginLeft: 4 } }, t.netTag)),
@@ -429,7 +458,9 @@ export function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpen
           (isPending || isSimulated) &&
             h('div', { className: 'ftx-notice', role: 'status' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, isPending
               ? (isZh ? '待确认：必要信息没填齐，没有计算。补齐后重算；只想看政策影响，可把「按政策模拟」选为「是」。' : 'Pending: required facts are missing, nothing was calculated. Complete them, or turn on Policy Simulation.')
-              : (isZh ? '政策模拟，非实际业务结果。不能用于报价定稿、申报或入账。' : 'Policy simulation, not an actual business result. Do not use it for quoting, filing or booking.')))),
+              : (isZh
+                  ? `政策模拟，非实际业务结果。不能用于报价定稿、申报或入账。${result.oldRebateRateAssumed ? (result.exportDate ? '当前原退税率为默认假设值，请按商品编码与出口日期核实。' : '当前原退税率为未填日期时的默认假设值，请按商品编码与出口日期核实。') : ''}`
+                  : `Policy simulation, not an actual business result. Do not use it for quoting, filing or booking.${result.oldRebateRateAssumed ? ' The baseline rebate rate is an assumed default; verify against the HS code and export date.' : ''}`)))),
           h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true || result.withinLimit === false) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
           renderV9ResultCards({ code: sc.code, result, isZh }),
           h(

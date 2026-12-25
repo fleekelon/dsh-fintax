@@ -10,6 +10,7 @@ export function SettingsTab({ t, isZh, status, refreshStatus, marketUpdate, onUp
   const [manualKbId, setManualKbId] = useState('')
   const [kbs, setKbs] = useState([])
   const [saving, setSaving] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
   const [testing, setTesting] = useState(false)
   const [probingUpdate, setProbingUpdate] = useState(false)
   const [updateMsg, setUpdateMsg] = useState('')
@@ -79,11 +80,13 @@ export function SettingsTab({ t, isZh, status, refreshStatus, marketUpdate, onUp
 
   if (status?.browserStandalone) {
     const onClearLocalWebData = async () => {
+      if (!confirmClear) { setConfirmClear(true); return }
+      setConfirmClear(false)
       setSaving(true); setMsg(null)
       try {
         const data = await callApi('/browser/clear-local', { method: 'POST', body: '{}' })
         if (typeof onLocalDataCleared === 'function') onLocalDataCleared()
-        setMsg({ ok: true, text: isZh ? '已清除本机浏览器归档、汇率及当前页未导出的内存账单。' : 'Cleared local browser archives, FX rates, and in-memory statements.' })
+        setMsg({ ok: true, text: isZh ? '已清除本机浏览器归档、汇率、核对勾选及当前页未导出的内存账单。' : 'Cleared local browser archives, FX rates, and in-memory statements.' })
         await refreshStatus(data?.status || undefined)
       } catch (err) {
         setMsg({ ok: false, text: err.message })
@@ -105,7 +108,7 @@ export function SettingsTab({ t, isZh, status, refreshStatus, marketUpdate, onUp
         h(
           'div',
           { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
-          h('button', { type: 'button', className: 'ftx-btn-sm danger', style: { height: 36, padding: '0 14px' }, disabled: saving, onClick: onClearLocalWebData }, saving ? (isZh ? '清理中…' : 'Clearing…') : (isZh ? '清除本机浏览器归档与汇率' : 'Clear Browser Storage')),
+          h('button', { type: 'button', className: 'ftx-btn-sm danger', style: { height: 36, padding: '0 14px' }, disabled: saving, onBlur: () => setConfirmClear(false), onClick: onClearLocalWebData }, saving ? (isZh ? '清理中…' : 'Clearing…') : confirmClear ? (isZh ? '再点一次，清除后无法恢复' : 'Click again to clear permanently') : (isZh ? '清除本机浏览器归档与汇率' : 'Clear Browser Storage')),
           msg && h('span', { style: { fontSize: 13, fontWeight: 600, color: msg.ok ? 'var(--ftx-ok)' : 'var(--ftx-p0-fg)' } }, msg.text),
         ),
       ),

@@ -35,6 +35,7 @@ import {
   platformTaxReconcile,
 } from './lib/calc.js'
 import { StatementInputError, fmtAmount, toNumber2 } from './lib/statement.js'
+import { CENT_STEP, absBig } from './lib/statement_shared.js'
 import {
   buildConsolidatedReconcile,
   exportDiagnosticReport,
@@ -476,13 +477,14 @@ function prepareParseRequest(body) {
       if (name.length > 255 || !name || /[/\\:\p{Cc}\p{Cf}]/u.test(name) || !/\.(csv|tsv|txt|xlsx|xlsm|zip)$/i.test(name)) {
         throw new PublicRequestError(400, 'INVALID_FILE_NAME', '账单文件名或扩展名无效。')
       }
-      if (typeof dataBase64 !== 'string' || !dataBase64.length || dataBase64.length % 4 !== 0 ||
+      if (typeof dataBase64 !== 'string' || (dataBase64.length > 0 && (
+          dataBase64.length % 4 !== 0 ||
           /[^A-Za-z0-9+/=]/.test(dataBase64) || !/^[^=]+={0,2}$/.test(dataBase64) ||
           (dataBase64.endsWith('==') && !/[AQgw]==$/.test(dataBase64)) ||
-          (dataBase64.endsWith('=') && !dataBase64.endsWith('==') && !/[AEIMQUYcgkosw048]=$/.test(dataBase64))) {
+          (dataBase64.endsWith('=') && !dataBase64.endsWith('==') && !/[AEIMQUYcgkosw048]=$/.test(dataBase64))))) {
         throw new PublicRequestError(400, 'INVALID_FILE_DATA', '账单文件内容编码无效。')
       }
-      decodedBytes += dataBase64.length / 4 * 3 - (dataBase64.endsWith('==') ? 2 : dataBase64.endsWith('=') ? 1 : 0)
+      decodedBytes += dataBase64.length ? dataBase64.length / 4 * 3 - (dataBase64.endsWith('==') ? 2 : dataBase64.endsWith('=') ? 1 : 0) : 0
       if (decodedBytes > UPLOAD_BYTES) throw new PublicRequestError(413, 'FILE_BYTES_LIMIT', '账单文件合计最多 20 MiB，请拆分上传。')
       return { name, dataBase64 }
     })
@@ -722,11 +724,17 @@ export function createFintaxApiHandler({ getConnection, parseCacheOptions } = {}
 
         const fxConfirmationNeeded = Boolean(rawSummaries.some((summary) => summary.role !== 'bank_receipt' && summary.currency !== 'CNY') && !body.fxConfirmed && !publicPayload.consolidated?.mixedCurrencySheets?.length)
         const archiveMonth = getArchiveMonth(rawSummaries)
+        const hasArchiveIntegrityError = rawSummaries.some((s) =>
+          (typeof s?.horizontalDiffTotal === 'bigint' && absBig(s.horizontalDiffTotal) >= CENT_STEP) ||
+          (typeof s?.customerRefund === 'bigint' && s.customerRefund < 0n) ||
+          (Array.isArray(s?.anomalies) && s.anomalies.some((a) => a?.severity === 'P0-阻断' && String(a?.category || '').includes('水平守恒校验失败'))),
+        )
         let archiveBlockReason
         let archiveToken
         if (input.demo) archiveBlockReason = '示例仅供预览。'
         else if (!publicPayload.coverage.complete) archiveBlockReason = '请核对未解析账单或工作表后重新导入。'
         else if (publicPayload.consolidated.mixedCurrencySheets?.length) archiveBlockReason = '账单混有多个币种，请按币种拆分后重新导入再归档。'
+        else if (hasArchiveIntegrityError) archiveBlockReason = '账单存在行内金额守恒校验失败或异常负退款，请先核对原始账单后再归档。'
         else if (!publicPayload.consolidated.ready || fxConfirmationNeeded) archiveBlockReason = '请核对账单币种并确认所用汇率。'
         else if (rawSummaries.length && !archiveMonth) archiveBlockReason = '请按可识别的单一账期分别导入归档。'
         else if (rawSummaries.length) {
@@ -1301,7 +1309,7 @@ export function apply(ctx) {
         description:
           'platform_tax_reconcile: {reportedGrossRevenue, reportedGrossSource="platform"|"statement_reference", refunds=0, accountingRevenue?, declaredVatSales?, citTaxableIncome?, marketplaceWithheldTax=0, withheldTaxIncludedInGross=true, cutoffAndFxDiff=0, platformFees=0, subsidies=0, subsidiesIncludedInGross=false, selfRemitTaxNet=0, reserveChange=0, actualPayout?, principalRole="principal"}；' +
           'eu_low_value_parcel: {sellingPriceEur, vatRate=0.19, hsLineCount=1, purchaseCostEur=0, directShippingEur=0, otherVariableCostEur=0, commissionRate=0.15, commissionOnVatInclusive=true, returnRate=0, returnGoodsRecoveryRate=0, targetMarginRate?, marginBasis="vat_inclusive"|"ex_vat", monthlyOrders?, euWarehouseFirstLegEur?, euWarehouseDutyRate=0.04, euWarehouseLocalDeliveryEur?, euWarehouseStorageEur=0}；' +
-          'us_t86_vs_9810_ddp: {sellingPriceUsd, purchaseCostUsd, declaredValueUsd?, tariffRate=0.45, type11ShippingUsd=0, type11ClearanceFeeUsd=0, ddpFirstLegUsd=0, ddpClearanceAmortizedUsd=0, localDeliveryUsd=0, monthlyStorageUsd=0, apply2027FbaHike?（省略时 entryDate≥2027-01-15 自动计入，否则 false）, commissionRate=0.15, otherVariableCostUsd=0, monthlyVolume=1000, ieepaPaidUsd?, entryDate?, entryPeriodStart?, entryPeriodEnd?, tariffProgram?="IEEPA"|"Section301"|"Section232"|"Section122", aceAchBound?, fiorCtpatCompliant?}；' +
+          'us_t86_vs_9810_ddp: {sellingPriceUsd, purchaseCostUsd, declaredValueUsd?, tariffRate=0.45（总税率，45% 只是示例）, forcedLabor301?="included"|"add"|"exempt"（中国/香港原产货 2026-07-24 起多数另加 12.5%：税率已含/没含要加/查过豁免；不传只提醒不加）, type11ShippingUsd=0, type11ClearanceFeeUsd=0, ddpFirstLegUsd=0, ddpClearanceAmortizedUsd=0, localDeliveryUsd=0, monthlyStorageUsd=0, apply2027FbaHike?（省略时 entryDate≥2027-01-15 自动计入，否则 false）, commissionRate=0.15, otherVariableCostUsd=0, monthlyVolume=1000, ieepaPaidUsd?, entryDate?, entryPeriodStart?, entryPeriodEnd?, tariffProgram?="IEEPA"|"Section301"|"Section232"|"Section122", aceAchBound?, fiorCtpatCompliant?}；' +
           'fba_mixed_procurement_split: {totalExportCny, invoicedPurchaseGrossCny, noInvoicePurchaseCny, invoicedPurchaseInclusive=true, invoicedVatRate=0.13, invoicedRebateRate=0.13, supplierInvoiceMarkupRate=0.08, mixedSingleDeclarationCostCny=1500, split0110CostCny=1500, splitNoInvoiceMode="9810"|"9610"|"1039"|"agent_export", splitNoInvoiceCostCny=2500, surtaxRate=0.12}；' +
           'export_invoice_breakeven: {barePurchaseAmount, supplierMarkupRate, vatRate=0.13, rebateRate=vatRate, exportRevenue?, otherDeductibleExpenses=0, invoicedCitRate=0.05, noInvoiceRevenueCitRate=0.002}；' +
           'export_rebate: {purchaseAmount, vatRate=0.13, rebateRate=vatRate}；' +

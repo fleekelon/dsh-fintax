@@ -30,6 +30,7 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalReset
   const [copyErrorMsg, setCopyErrorMsg] = useState('')
   const [calcSeed, setCalcSeed] = useState(null)
   const [localResetNonce, setLocalResetNonce] = useState(0)
+  const [batchResetNonce, setBatchResetNonce] = useState(0)
   const effectiveResetNonce = localResetNonce + (Number(externalResetNonce) || 0)
   const [imaDrawer, setImaDrawer] = useState({ open: false, query: '', nonce: 0 })
   const [startStatus] = useLatestRequest()
@@ -171,10 +172,10 @@ export function FinTaxWorkbench({ lang, ctx, surface = 'settings', externalReset
         ),
       ),
       copyErrorMsg && h('div', { className: 'ftx-notice', role: 'status', 'aria-live': 'polite' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, copyErrorMsg))),
-      h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, isZh, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual: () => setTab('annual') })),
-      h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
+      h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, isZh, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual: () => setTab('annual'), onBatchChanged: () => { setCalcSeed(null); setBatchResetNonce((n) => n + 1) } })),
+      h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { localResetNonce: effectiveResetNonce + batchResetNonce, t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
       h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', localResetNonce: effectiveResetNonce, t, isZh, onOpenIma })),
-      h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => setLocalResetNonce((n) => n + 1) })),
+      h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => { setCalcSeed(null); setLocalResetNonce((n) => n + 1) } })),
       h(ImaQuickDrawer, {
         open: imaDrawer.open,
         initialQuery: imaDrawer.query,

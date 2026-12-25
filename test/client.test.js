@@ -1225,3 +1225,75 @@ test('勾完全部事项：只说是人工标记、凭证未核验，不说可�
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /可以交给老板|体检做完了|事项已处理完毕|ready to export|全部账单已核平/i)
 })
+
+test('换一批账单不带上一家的已申报额、主体、编码和纳税身份；编码已属别家时先拦下', async (t) => {
+  const parses = []
+  const posts = []
+  const stored = [{ id: 'a1', revision: 1, month: '2026-10', entityName: '商户A', entityLabel: '商户A', entityKey: 'code-a', ownershipStatus: 'claimed', netSalesCny: 1 }]
+  const ui = workbench((path, init) => {
+    if (path.includes('/history') && init?.method === 'POST') { posts.push(JSON.parse(init.body)); return response({ ok: true }) }
+    if (path.includes('/history?entity=')) return response({ history: [], rolling12m: null })
+    if (path.endsWith('/history')) return response({ history: stored, rolling12m: { entities: [{ name: '商户A', count: 1 }] } })
+    if (!path.endsWith('/parse')) return apiFallback(path)
+    parses.push(JSON.parse(init.body))
+    return response({ ...batchResult({ consolidated: { ready: true, totals: { grossCny: 9, netSalesCny: 9 } } }), archiveToken: 'token', archiveMonth: '2026-11', coverage: { complete: true, files: [] } })
+  })
+  t.after(() => ui.unmount())
+  const input = (hint) => [...tree(ui.radar())].find((el) => el.type === 'input' && el.props.placeholder === hint)
+  const select = (title) => [...tree(ui.radar())].find((el) => el.type === 'select' && el.props.title === title)
+  const nameHint = '公司主体(防串账)'
+  const keyHint = '信用代码/entityKey(同名必填)'
+  const type = (hint, value) => input(hint).props.onChange({ target: { value } })
+  const archive = async () => { await byText(ui.radar(), 'button', '归档').props.onClick(); await flush() }
+  ui.radar()
+  await flush()
+
+  byText(ui.radar(), 'button', demoButton).props.onClick()
+  await flush()
+  assert.equal(parses.at(-1).declaredVatSalesCny, 400000)
+  importFiles(ui.radar, [{ name: 'a.csv', size: 1 }])
+  await flush()
+  assert.equal(parses.at(-1).declaredVatSalesCny, undefined, '示例的已申报额不得进入自己的账单')
+
+  byAria(ui.radar(), '设置主体').props.onClick()
+  type(nameHint, '商户A'); type(keyHint, 'CODE-A')
+  select('增值税纳税人身份').props.onChange({ target: { value: 'general' } })
+  select('企业所得税核定状态').props.onChange({ target: { value: 'audit_actual' } })
+  importFiles(ui.radar, [{ name: 'b.csv', size: 1 }])
+  await flush()
+  assert.equal(input(nameHint).props.value, '')
+  assert.equal(input(keyHint).props.value, '')
+  assert.equal(select('增值税纳税人身份').props.value, 'unknown')
+  assert.equal(select('企业所得税核定状态').props.value, 'unknown')
+
+  type(nameHint, '商户B'); type(keyHint, 'code-A')
+  await archive()
+  assert.equal(posts.length, 0, '别家的编码不得静默归档')
+  assert.match(JSON.stringify(ui.radar()), /已归在「商户A」名下/)
+  // 列表按另一家筛选时仍要核对全部归档。
+  select('按公司主体筛选滚动口径，防止多主体串账').props.onChange({ target: { value: '商户C' } })
+  ui.radar()
+  await flush()
+  type(keyHint, 'CODE-A')
+  await archive()
+  assert.equal(posts.length, 0)
+  const renamed = [...tree(ui.radar())].find((el) => el.props['data-testid'] === 'entity-key-owner')
+  ;[...tree(renamed)].find((el) => el.type === 'input').props.onChange({ target: { checked: true } })
+  await archive()
+  assert.equal(posts.length, 1)
+})
+
+test('空文件和重复文件说明原因，补齐前不能导出', async (t) => {
+  const ui = workbench((path) => path.endsWith('/parse')
+    ? response({ ...batchResult({ count: 0 }), coverage: { complete: false, files: [{ fileIndex: 1, status: 'parsed' }, { fileIndex: 2, status: 'rejected', code: 'DUPLICATE_FILE', duplicateOf: 1 }, { fileIndex: 3, status: 'rejected', code: 'EMPTY_FILE' }] } })
+    : apiFallback(path))
+  t.after(() => ui.unmount())
+  importFiles(ui.radar, [{ name: 'a.csv', size: 1 }, { name: 'a-copy.csv', size: 1 }, { name: 'none.csv', size: 0 }])
+  await flush()
+  const text = JSON.stringify(ui.radar())
+  assert.match(text, /「a-copy\.csv」和「a\.csv」内容完全相同，只计入一次/)
+  assert.match(text, /「none\.csv」是空文件/)
+  assert.doesNotMatch(text, /旧模板|其余文件已照常出结果/)
+  assert.match(text, /账单还没识别全，暂时没有核对结论/)
+  assert.doesNotMatch(text, /未检出需要处理的事项|事项已全部标记/)
+})

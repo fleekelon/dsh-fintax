@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
  * Generated from `src/client/*` via `node scripts/build-client.mjs` (zero-dependency deterministic build).
  * Modules (15): constants.js, i18n.js, styles.js, api.js, components.js, calc_specs_base.js, calc_specs.js, ima_drawer.js, stage3_panel.js, audit_tables.js, tab_audit.js, tab_calc.js, tab_annual.js, settings.js, main.js
- * Source SHA-256 (prefix): 6f95ecbd6a20c49e
+ * Source SHA-256 (prefix): b5cf714417ddc301
  *
  * dsh-fintax v0.9.4 — 桌面端独立财税工作台 + 图形化设置页（免构建 ModuleLoader 单文件产物）。
  * 设计语言：方案 C 安心工作台（浅/深双色原生宿主融合、单一无衬线字体、12/8/999 圆角与确定/估算/参考三级口径标）。
@@ -1215,13 +1215,14 @@ window.__ModuleLoader__.load({
         currency: 'USD',
         zh: '美线 Type 11 vs 9810 DDP 与 IEEPA/FIOR',
         en: 'US Type 11 vs 9810 DDP & IEEPA/FIOR',
-        desc: '对比美线 T86 暂停后 Type 11 直邮 vs 9810 海外仓 DDP 单件毛利（含 2027-01-15 Amazon US FBA 涨价 $0.19 敏感度），严格校验 IEEPA/CAPE 退税窗口（CIT 26-01088 Slip Op. 26-156）与 ACE ACH Hold，并附 2027-01-05 FIOR (91 FR 69977) + CSMS #70652318（01-05~05-05 ACE 警告缓冲期/临时兼容 CTPAT-certified，05-06 起硬拒单+CTPAT-validated）红线。',
-        enDesc: 'Compares US Type 11 direct mail vs 9810 overseas warehouse DDP unit margins (with 2027-01-15 FBA +$0.19 hike sensitivity), strict IEEPA/CAPE refund gating (CIT 26-01088 Slip Op. 26-156), ACE ACH Hold alerts, and 2027-01-05 FIOR (91 FR 69977) + CSMS #70652318 grace period (01-05 to 05-05 ACE warning-only / CTPAT-certified allowed; 05-06+ hard reject & CTPAT-validated).',
+        desc: '对比美线 T86 暂停后 Type 11 直邮 vs 9810 海外仓 DDP 单件毛利（可选加 2026-07-24 起的美国 12.5% 附加税；含 2027-01-15 Amazon US FBA 涨价 $0.19 敏感度），严格校验 IEEPA/CAPE 退税窗口（CIT 26-01088 Slip Op. 26-156）与 ACE ACH Hold，并附 2027-01-05 FIOR (91 FR 69977) + CSMS #70652318（01-05~05-05 ACE 警告缓冲期/临时兼容 CTPAT-certified，05-06 起硬拒单+CTPAT-validated）红线。',
+        enDesc: 'Compares US Type 11 direct mail vs 9810 overseas warehouse DDP unit margins (optional 12.5% Section 301 forced-labor duty from 2026-07-24; with 2027-01-15 FBA +$0.19 hike sensitivity), strict IEEPA/CAPE refund gating (CIT 26-01088 Slip Op. 26-156), ACE ACH Hold alerts, and 2027-01-05 FIOR (91 FR 69977) + CSMS #70652318 grace period (01-05 to 05-05 ACE warning-only / CTPAT-certified allowed; 05-06+ hard reject & CTPAT-validated).',
         fields: [
           { key: 'sellingPriceUsd', label: '商品售价（USD）', enLabel: 'Selling Price (USD)', def: '39.99' },
           { key: 'purchaseCostUsd', label: '采购成本（USD）', enLabel: 'Purchase Cost (USD)', def: '8' },
           { key: 'declaredValueUsd', label: '申报完税价 / FOB 价（USD）', enLabel: 'Declared Customs / FOB Value (USD)', def: '10' },
           { key: 'tariffRate', label: '适用总关税率（如 0.45 = 45%）', enLabel: 'Total Tariff Rate (decimal)', def: '0.45' },
+          { key: 'forcedLabor301', label: '上面的税率含不含美国 12.5% 附加税（2026-07-24 起）', enLabel: 'Does the rate include the 12.5% Section 301 duty (from 2026-07-24)?', type: 'select', def: '', options: [{ value: '', label: '还没确认（只提醒，不加）', enLabel: 'Not confirmed (reminder only)' }, { value: 'included', label: '已经含了', enLabel: 'Already included' }, { value: 'add', label: '没含，帮我加上', enLabel: 'Not included, add it' }, { value: 'exempt', label: '查过豁免，不用加', enLabel: 'Checked: exempt' }] },
           { key: 'type11ShippingUsd', label: 'Type 11 直邮国际运费（USD）', enLabel: 'Type 11 Direct Shipping (USD)', def: '9.5' },
           { key: 'type11ClearanceFeeUsd', label: 'Type 11 单票清关/MPF 杂费（USD）', enLabel: 'Type 11 Clearance & MPF Fee (USD)', def: '3.5' },
           { key: 'ddpFirstLegUsd', label: '9810 头程海运分摊（USD）', enLabel: '9810 Ocean First-Leg (USD)', def: '2.2' },
@@ -2197,8 +2198,23 @@ window.__ModuleLoader__.load({
       return names
     }
 
+    // 空文件和重复文件不是格式问题，单独说明原因，避免让人去重新导出模板。
+    function describeSkippedFiles(uploadedNames = [], coverage = null, isZh = true) {
+      const skipped = (coverage?.files || []).filter((f) => f.code === 'EMPTY_FILE' || f.code === 'DUPLICATE_FILE')
+      const nameOf = (idx) => uploadedNames[Number(idx) - 1] || (isZh ? `第 ${idx} 份` : `file ${idx}`)
+      return skipped.map((f) => f.code === 'EMPTY_FILE'
+        ? (isZh ? `「${nameOf(f.fileIndex)}」是空文件。` : `"${nameOf(f.fileIndex)}" is empty.`)
+        : (isZh
+          ? `「${nameOf(f.fileIndex)}」和「${nameOf(f.duplicateOf)}」内容完全相同，只计入一次。`
+          : `"${nameOf(f.fileIndex)}" is identical to "${nameOf(f.duplicateOf)}" and was counted once.`)).join('')
+    }
+
     function friendlyParseError(rawMsg, uploadedNames = [], coverage = null, isZh = true) {
       const msg = String(rawMsg || '')
+      const failedFiles = (coverage?.files || []).filter((f) => f.status !== 'parsed')
+      if (failedFiles.length && failedFiles.every((f) => f.code === 'EMPTY_FILE')) {
+        return describeSkippedFiles(uploadedNames, coverage, isZh) + (isZh ? '请重新导出账单后再导入。' : ' Export the statement again and re-import.')
+      }
       const failedNames = collectFailedFileNames(msg, uploadedNames, coverage)
       const isFmtErr = /表头|未识别|无法识别|格式|模板|空/.test(msg)
       if (isFmtErr || !msg) {
@@ -2218,7 +2234,7 @@ window.__ModuleLoader__.load({
       return msg
     }
 
-    function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh = true, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual }) {
+    function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh = true, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual, onBatchChanged }) {
       const [dragging, setDragging] = useState(false)
       const [platform, setPlatform] = useState('auto')
       const [source, setSource] = useState(null)
@@ -2256,6 +2272,7 @@ window.__ModuleLoader__.load({
       const [histState, setHistState] = useState({ history: [], rolling12m: null })
       const [historyRevision, setHistoryRevision] = useState(0)
       const [historyPage, setHistoryPage] = useState(0)
+      const [pendingDeleteId, setPendingDeleteId] = useState('')
       const [historyError, setHistoryError] = useState('')
       const [startHistory, invalidateHistory] = useLatestRequest()
       const [startHistoryDelete] = useLatestRequest()
@@ -2267,6 +2284,8 @@ window.__ModuleLoader__.load({
       const [snapEntity, setSnapEntity] = useState('')
       const [snapEntityKey, setSnapEntityKey] = useState('')
       const [snapDistinctNewEntity, setSnapDistinctNewEntity] = useState(false)
+      const [snapKeyRenamed, setSnapKeyRenamed] = useState(false)
+      const [snapKeyOwner, setSnapKeyOwner] = useState('')
       const [snapStore, setSnapStore] = useState('')
       const [snapVatType, setSnapVatType] = useState('unknown')
       const [snapCitMode, setSnapCitMode] = useState('unknown')
@@ -2279,6 +2298,13 @@ window.__ModuleLoader__.load({
       const [includeAppendix, setIncludeAppendix] = useState(false)
       const fileInputRef = useRef(null)
 
+      // 换一批账单就可能换了一家公司：上一家的主体、编码、纳税身份和已申报额都不能带过来。
+      const resetBatchOwner = () => {
+        setDeclaredCny('')
+        setSnapEntity(''); setSnapEntityKey(''); setSnapDistinctNewEntity(false); setSnapKeyRenamed(false); setSnapKeyOwner('')
+        setSnapVatType('unknown'); setSnapCitMode('unknown')
+      }
+
       useEffect(() => {
         if (!localResetNonce) return
         invalidateParse(); invalidateReportExport(); invalidateSnapshot(); invalidateHistory(); invalidateTrend()
@@ -2289,6 +2315,8 @@ window.__ModuleLoader__.load({
         setSnapConflict(null); setSnapMsg(''); setSnapMonth(''); setSnapLabel(''); setJustArchivedMonth('')
         setActiveEntityFilter(''); setHistState({ history: [], rolling12m: null })
         setViewMode('auto'); setActiveDrawer(null); setExportMenuOpen(false)
+        resetBatchOwner(); setSnapStore(''); setSnapZeroSales(false); setLastUploadedNames([])
+        setResolvedStore({}); setNetConsent(false); setPendingNetQuery('')
         setHistoryRevision((prev) => prev + 1)
       }, [localResetNonce, invalidateParse, invalidateReportExport, invalidateSnapshot, invalidateHistory, invalidateTrend])
 
@@ -2419,6 +2447,9 @@ window.__ModuleLoader__.load({
         setLastUploadedNames(arr.map((f) => f.name).filter(Boolean))
         const request = beginParse({ idx: 1, total: arr.length, name: arr[0].name })
         setSource(null)
+        resetBatchOwner()
+        onBatchChanged?.()
+        if (activeEntityFilter) selectEntity('')
         if (arr.length > MAX_UPLOAD_FILES || arr.reduce((sum, file) => sum + file.size, 0) > MAX_UPLOAD_BYTES) {
           setErr(`本次选择 ${arr.length} 份账单，超过单批 24 份或 20 MiB 上限。尚未读取任何文件，请分批选择。`)
           setBusy(false); setParseProgress(null); return
@@ -2433,7 +2464,7 @@ window.__ModuleLoader__.load({
           if (!request.isCurrent()) return
           const batch = { files: encoded, fingerprint: contentFingerprint(encoded) }
           setSource(batch)
-          await runParse(batch, { request, isNew: true })
+          await runParse(batch, { request, declared: '', isNew: true })
         } catch (e) {
           if (request.isCurrent()) { setErr(e.message); setBusy(false); setParseProgress(null) }
         }
@@ -2443,6 +2474,8 @@ window.__ModuleLoader__.load({
         setLastUploadedNames([])
         const batch = { demo: modeKey }
         setSource(batch)
+        resetBatchOwner()
+        onBatchChanged?.()
         const presetDeclared = modeKey === 'v7' ? '330000' : modeKey === 'v9' ? '400000' : '580000'
         setDeclaredCny(presetDeclared)
         const request = beginParse(modeKey === 'v9' ? { idx: 1, total: 7, name: 'Amazon_US_2026-11.csv' } : null)
@@ -2456,6 +2489,9 @@ window.__ModuleLoader__.load({
         const fields = { html: 'reportHtml', csv: 'anomaliesCsv', md: 'reportMd' }
         const names = { html: '跨境月结核对单.html', csv: '财务明细核对清单.csv', md: '跨境月结核对单.md' }
         const mime = { html: 'text/html', csv: 'text/csv', md: 'text/markdown' }
+        // 同月的两家公司会导出同名文件，填了主体就写进文件名；示例单独标明。
+        const owner = source?.demo ? (isZh ? '示例' : 'demo') : snapEntity.trim().replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, '').slice(0, 40).trim()
+        const withOwner = (name) => (owner ? name.replace(/(\.[a-z]+)$/i, `-${owner}$1`) : name)
         setReportExporting(true)
         try {
           if (cacheToken) {
@@ -2466,7 +2502,7 @@ window.__ModuleLoader__.load({
               })
               if (!request.isCurrent()) return
               if (typeof cachedRes?.content === 'string') {
-                downloadText(cachedRes.content, cachedRes.filename || names[format], cachedRes.mimeType || `${mime[format]};charset=utf-8`)
+                downloadText(cachedRes.content, withOwner(cachedRes.filename || names[format]), cachedRes.mimeType || `${mime[format]};charset=utf-8`)
                 return
               }
             } catch (cacheErr) {
@@ -2483,7 +2519,7 @@ window.__ModuleLoader__.load({
           if (typeof res?.cacheToken === 'string' && res.cacheToken) setCacheToken(res.cacheToken)
           const content = res?.[fields[format]]
           if (typeof content !== 'string') throw new Error('服务未返回导出内容')
-          downloadText(content, names[format], `${mime[format]};charset=utf-8`)
+          downloadText(content, withOwner(names[format]), `${mime[format]};charset=utf-8`)
         } catch (e) {
           if (request.isCurrent()) setErr(`导出失败：${e.message}`)
         } finally {
@@ -2492,6 +2528,13 @@ window.__ModuleLoader__.load({
       }
 
       const normalizedEntity = (name) => String(name || '待认领').trim().toLowerCase().replace(/\s+/g, ' ')
+
+      const findKeyOwner = (entries, name, key) => {
+        if (!String(key).trim() || !String(name).trim()) return ''
+        const labels = (entries || []).filter((it) => it.ownershipStatus === 'claimed' && normalizedEntity(it.entityKey) === normalizedEntity(key))
+          .map((it) => it.entityLabel || it.entityName || '').filter(Boolean)
+        return labels.length && !labels.some((label) => normalizedEntity(label) === normalizedEntity(name)) ? labels[0] : ''
+      }
 
       const handleSaveSnapshot = async (conflictMode = 'check', target = null) => {
         if (!canArchive || snapshotSaveLock.current) return
@@ -2513,6 +2556,17 @@ window.__ModuleLoader__.load({
         const request = startSnapshot()
         snapshotSaveLock.current = true; setSnapSaving(true); setSnapMsg('')
         try {
+          if (trimmedKey && !snapKeyRenamed) {
+            // 列表可能正按某一家筛选，核对编码要看全部归档。
+            const entries = activeEntityFilter ? (await callApi('/history', { signal: request.signal })).history : histState.history
+            if (!request.isCurrent()) return
+            const owner = findKeyOwner(entries, trimmedName, trimmedKey)
+            if (owner) {
+              setSnapKeyOwner(owner)
+              setSnapMsg(`失败：编码 ${trimmedKey} 已归在「${owner}」名下。请改用本公司的编码；确实是同一家公司改名，请先勾选确认`)
+              return
+            }
+          }
           const plats = [...new Set((data.summaries || []).map((s) => s.platform).filter(Boolean))]
           const res = await callApi('/history', {
             method: 'POST', signal: request.signal,
@@ -2612,6 +2666,7 @@ window.__ModuleLoader__.load({
       const fundChain = data?.consolidated?.fundChain || null
       const mixedSheets = data?.consolidated?.mixedCurrencySheets || []
       const isWalletOnly = Boolean(data?.summaries?.length && data.summaries.every((item) => item.role === 'settlement_wallet' || item.role === 'bank_receipt'))
+      const resultIncomplete = Boolean(hasPartialCoverage || (data?.consolidated?.ready === false && !isWalletOnly))
       const thresholdsApplicable = Boolean(activeEntityFilter && r12?.thresholdApplicable === true)
       const matchingClaimedEntities = useMemo(() => {
         const trimmed = snapEntity.trim()
@@ -2626,6 +2681,8 @@ window.__ModuleLoader__.load({
         }
         return [...map.values()]
       }, [histState.history, snapEntity])
+      // 编码决定归到哪家公司。同一编码配了不同名称，多半是上一家的编码没改。
+      const keyOwnerName = findKeyOwner(histState.history, snapEntity, snapEntityKey) || snapKeyOwner
       const historyList = activeEntityFilter ? histState.history.filter((entry) => normalizedEntity(entry.entityName) === normalizedEntity(activeEntityFilter)) : histState.history
       const lastHistoryPage = Math.max(0, Math.ceil(historyList.length / 12) - 1)
       const visibleHistoryPage = Math.min(historyPage, lastHistoryPage)
@@ -2789,8 +2846,15 @@ window.__ModuleLoader__.load({
           { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
           h('div', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, '归档后将自动计入该主体的 12 个月滚动登记线与年度汇总，仅保存月度汇总数字与主体标签。'),
           h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '归档月份', h('input', { type: 'month', value: snapMonth, disabled: snapSaving, readOnly: Boolean(data?.archiveMonth), onChange: (e) => { setSnapMonth(e.target.value); setSnapConflict(null) }, className: 'ftx-input' })),
-          h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '公司主体', h('input', { type: 'text', value: snapEntity, disabled: snapSaving, onChange: (e) => { setSnapEntity(e.target.value); setSnapConflict(null) }, placeholder: '公司主体(防串账)', className: 'ftx-input' })),
-          h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '主体唯一编码 / 信用代码（同名必填）', h('input', { type: 'text', value: snapEntityKey, disabled: snapSaving, 'aria-label': '主体唯一编码', onChange: (e) => { setSnapEntityKey(e.target.value); setSnapConflict(null) }, placeholder: '信用代码/entityKey(同名必填)', className: 'ftx-input' })),
+          h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '公司主体', h('input', { type: 'text', value: snapEntity, disabled: snapSaving, onChange: (e) => { setSnapEntity(e.target.value); setSnapKeyRenamed(false); setSnapKeyOwner(''); setSnapConflict(null) }, placeholder: '公司主体(防串账)', className: 'ftx-input' })),
+          h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '主体唯一编码 / 信用代码（同名必填）', h('input', { type: 'text', value: snapEntityKey, disabled: snapSaving, 'aria-label': '主体唯一编码', onChange: (e) => { setSnapEntityKey(e.target.value); setSnapKeyRenamed(false); setSnapKeyOwner(''); setSnapConflict(null) }, placeholder: '信用代码/entityKey(同名必填)', className: 'ftx-input' })),
+          keyOwnerName &&
+            h(
+              'div',
+              { 'data-testid': 'entity-key-owner', className: 'ftx-notice', role: 'alert', style: { padding: '10px 12px', fontSize: 13 } },
+              h('div', null, `这个编码已归在「${keyOwnerName}」名下，继续归档会把两家的数字合到一起。`),
+              h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontSize: 12 } }, h('input', { type: 'checkbox', checked: snapKeyRenamed, onChange: (e) => setSnapKeyRenamed(e.target.checked) }), '是同一家公司改了名称'),
+            ),
           matchingClaimedEntities.length > 0 && !snapEntityKey.trim() &&
             h(
               'div',
@@ -2974,7 +3038,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { key: it.id, className: 'ftx-kv', style: { alignItems: 'center' } },
                 h('div', { className: 'ftx-hist-text' }, h('strong', null, `${it.month} · ${ent}`), h('div', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${it.storeScope || it.label || ''}${it.zeroSalesConfirmed ? ' [零收入]' : ''} · ${money(it.netSalesCny)}`)),
-                h('button', { type: 'button', className: 'ftx-btn-sm', onClick: () => handleDeleteSnapshot(it.id) }, '删除'),
+                h('button', { type: 'button', className: `ftx-btn-sm${pendingDeleteId === it.id ? ' danger' : ''}`, onBlur: () => setPendingDeleteId(''), onClick: () => { if (pendingDeleteId !== it.id) { setPendingDeleteId(it.id); return } setPendingDeleteId(''); handleDeleteSnapshot(it.id) } }, pendingDeleteId === it.id ? '确认删除' : '删除'),
               )
             }),
             lastHistoryPage > 0 &&
@@ -3101,12 +3165,15 @@ window.__ModuleLoader__.load({
                   ? friendlyParseError(err, lastUploadedNames, failedCoverage, isZh)
                   : hasPartialCoverage
                     ? (() => {
-                        const failedNames = collectFailedFileNames('', lastUploadedNames, data.coverage)
-                        const cnt = data.coverage.files.filter((f) => f.status !== 'parsed').length
+                        const skipped = describeSkippedFiles(lastUploadedNames, data.coverage, isZh)
+                        const broken = data.coverage.files.filter((f) => f.status !== 'parsed' && f.code !== 'EMPTY_FILE' && f.code !== 'DUPLICATE_FILE')
+                        if (!broken.length) return skipped + (isZh ? '请去掉这些文件后重新导入，才能导出和归档。' : ' Remove them and re-import to export or archive.')
+                        const failedNames = collectFailedFileNames('', lastUploadedNames, { files: broken })
+                        const cnt = broken.length
                         const namePart = failedNames.length ? `（${failedNames.join(isZh ? '、' : ', ')}）` : ''
                         return isZh
-                          ? `本批有 ${cnt} 份文件${namePart}未完整识别。可从平台重新导出 CSV 后再拖进来，其余文件已照常出结果。`
-                          : `${cnt} file(s)${namePart} were partially parsed. Re-export raw CSV and drop again; other files are shown below.`
+                          ? `${skipped}本批有 ${cnt} 份文件${namePart}未完整识别。请从平台重新导出 CSV，再整批导入。下方只含已识别的内容，补齐前不能导出或归档。`
+                          : `${skipped}${cnt} file(s)${namePart} were partially parsed. Re-export raw CSV and re-import the whole batch. Results below cover recognized data only; export and archive stay locked.`
                       })()
                     : mixedSheets.length > 0
                       ? (isZh
@@ -3209,10 +3276,10 @@ window.__ModuleLoader__.load({
               : h(
                   'section',
                   { className: 'ftx-card ftx-hero' },
-                  h('div', { className: `ftx-hero-ico${p0OpenCount === 0 && !mixedSheets.length ? ' ok' : ''}` }, h(Icon, { kind: p0OpenCount === 0 && !mixedSheets.length ? 'check' : 'alert', size: 16 })),
+                  h('div', { className: `ftx-hero-ico${p0OpenCount === 0 && !mixedSheets.length && !resultIncomplete ? ' ok' : ''}` }, h(Icon, { kind: p0OpenCount === 0 && !mixedSheets.length && !resultIncomplete ? 'check' : 'alert', size: 16 })),
                   h('div', { className: 'ftx-hero-copy' },
-                    h('h2', { className: 'ftx-hero-title' }, mixedSheets.length ? (isZh ? '账单混有多个币种，先拆分再导入' : 'Mixed currencies — split the file and re-import') : p0OpenCount > 0 ? (isZh ? `还有 ${p0OpenCount} 件要先处理` : `${p0OpenCount} priority item(s) to handle first`) : (openIssues.length > 0 ? (isZh ? `没有待标记的先处理事项，还有 ${openIssues.length} 件可留意` : `No open priority items — ${openIssues.length} note(s) left`) : unifiedIssues.length > 0 ? (isZh ? '事项已全部标记，待人工复核' : 'All items marked — pending review') : (isZh ? '未检出需要处理的事项' : 'No items to handle found'))),
-                    h('p', { className: 'ftx-hero-sub' }, mixedSheets.length ? (isZh ? '拆分前不出合计，离 ' : 'No totals until split · ') : p0OpenCount > 0 ? (isZh ? '请先处理并留好凭证，离 ' : 'Handle these and keep evidence · ') : (isZh ? '核对单供人工复核，离 ' : 'Report is for manual review · '), h('span', { className: 'ftx-nowrap ftx-num' }, deadline.dateStr), isZh ? ` 报送还有 ${deadline.daysLeft} 天` : ` filing in ${deadline.daysLeft}d`),
+                    h('h2', { className: 'ftx-hero-title' }, mixedSheets.length ? (isZh ? '账单混有多个币种，先拆分再导入' : 'Mixed currencies — split the file and re-import') : p0OpenCount > 0 ? (isZh ? `还有 ${p0OpenCount} 件要先处理` : `${p0OpenCount} priority item(s) to handle first`) : resultIncomplete ? (isZh ? '账单还没识别全，暂时没有核对结论' : 'Import incomplete — no conclusion yet') : (openIssues.length > 0 ? (isZh ? `没有待标记的先处理事项，还有 ${openIssues.length} 件可留意` : `No open priority items — ${openIssues.length} note(s) left`) : unifiedIssues.length > 0 ? (isZh ? '事项已全部标记，待人工复核' : 'All items marked — pending review') : (isZh ? '未检出需要处理的事项' : 'No items to handle found'))),
+                    h('p', { className: 'ftx-hero-sub' }, mixedSheets.length ? (isZh ? '拆分前不出合计，离 ' : 'No totals until split · ') : p0OpenCount > 0 ? (isZh ? '请先处理并留好凭证，离 ' : 'Handle these and keep evidence · ') : resultIncomplete ? (isZh ? '先按上面的提示补齐再看结果，离 ' : 'Complete the import first · ') : (isZh ? '核对单供人工复核，离 ' : 'Report is for manual review · '), h('span', { className: 'ftx-nowrap ftx-num' }, deadline.dateStr), isZh ? ` 报送还有 ${deadline.daysLeft} 天` : ` filing in ${deadline.daysLeft}d`),
                   ),
                   unifiedIssues.length > 0 &&
                     h(
@@ -3232,7 +3299,7 @@ window.__ModuleLoader__.load({
                   { key: c.key, className: 'ftx-kpi' },
                   h('div', { className: 'ftx-kpi-lbl' }, c.label),
                   h('div', { className: 'ftx-kpi-val' }, h('span', { className: 'ftx-nowrap' }, c.value), c.pct && h('span', { className: 'ftx-kpi-pct ftx-nowrap' }, c.pct)),
-                  h('div', { className: 'ftx-kpi-foot' }, h(ConfidenceBadge, { kind: c.badge, isZh }), h('button', { type: 'button', className: 'ftx-link', onClick: () => setActiveDrawer(`source:${c.key}`) }, c.footLink, h(Icon, { kind: 'chevRight', size: 14 }))),
+                  h('div', { className: 'ftx-kpi-foot' }, c.value !== '—' && h(ConfidenceBadge, { kind: c.badge, isZh }), h('button', { type: 'button', className: 'ftx-link', onClick: () => setActiveDrawer(`source:${c.key}`) }, c.footLink, h(Icon, { kind: 'chevRight', size: 14 }))),
                 ),
               ),
             ),
@@ -3323,7 +3390,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ftx-foot' },
-          h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h('i', { className: 'ftx-dot' }), data ? (isZh ? `本机计算，${fmtSecLabel(data.elapsedMs, true)} · 汇率和主体下次自动沿用` : `Local compute, ${fmtSecLabel(data.elapsedMs, false)} · FX & entity remembered`) : (isZh ? '本机离线计算 · 汇率和主体下次自动沿用' : 'Local offline compute · FX & entity remembered')),
+          h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h('i', { className: 'ftx-dot' }), data ? (isZh ? `本机计算，${fmtSecLabel(data.elapsedMs, true)} · 换一批账单需重填主体` : `Local compute, ${fmtSecLabel(data.elapsedMs, false)} · Entity resets per batch`) : (isZh ? '本机离线计算 · 换一批账单需重填主体' : 'Local offline compute · Entity resets per batch')),
           h('span', { className: 'ftx-num' }, isZh ? '结果供人工核查' : 'For manual verification'),
         ),
         renderDrawerContent(),
@@ -3445,6 +3512,7 @@ window.__ModuleLoader__.load({
       if (code === 'us_t86_vs_9810_ddp') {
         const ieepa = result.breakdown?.ieepaRefund || null
         const fior = result.breakdown?.fiorCtpatCompliance || null
+        const fl301 = result.breakdown?.forcedLabor301 || null
         const fiorBlocked = fior?.clearanceBlocked === true
         const fiorGraceWarning = !fiorBlocked && fior?.fiorGracePeriod === true && fior?.fiorCtpatCompliant === false
         const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
@@ -3465,7 +3533,7 @@ window.__ModuleLoader__.load({
               { className: `ftx-chain-cell${type11Ineligible ? ' warn' : ''}` },
               h('span', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, isZh ? 'Type 11 直邮单件净利' : 'Type 11 Direct Net/Unit'),
               h('b', { className: 'ftx-num', style: { fontSize: 17 } }, type11Ineligible ? (isZh ? '不适用 Type 11' : 'Ineligible') : `$${t11Profit}`),
-              h('span', { style: { fontSize: 12, color: type11Ineligible ? 'var(--ftx-p1-fg)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}` : `Duty $${t11Duty}/unit`)),
+              h('span', { style: { fontSize: 12, color: type11Ineligible ? 'var(--ftx-p1-fg)' : 'var(--ftx-mut)' } }, type11Ineligible ? (isZh ? '完税价 >$2,500 须走 Type 01 正式报关' : 'Value >$2,500 requires Type 01 entry') : (isZh ? `单件关税 $${t11Duty}${fl301?.status === 'added' ? '（含 12.5% 附加税）' : ''}` : `Duty $${t11Duty}/unit${fl301?.status === 'added' ? ' (incl. 12.5%)' : ''}`)),
             ),
             h(
               'div',
@@ -3483,6 +3551,19 @@ window.__ModuleLoader__.load({
                 h('span', { style: { fontSize: 12, color: achHold ? 'var(--ftx-p0-fg)' : 'var(--ftx-mut)', fontWeight: achHold ? 600 : 400 } }, achHold ? (isZh ? '先处理 · P0：ACE ACH Hold 暂缓退税' : 'P0: ACE ACH Hold pauses refund') : (ieepa.status || (isZh ? '窗口已校验' : 'Window verified'))),
               ),
           ),
+          fl301?.status === 'unconfirmed' &&
+            h(
+              'div',
+              { className: 'ftx-notice', style: { borderColor: 'var(--ftx-p1-line)', background: 'var(--ftx-p1-bg)', color: 'var(--ftx-p1-fg)' } },
+              h(
+                'div',
+                { className: 'ftx-notice-row' },
+                h(Icon, { kind: 'alert', size: 16 }),
+                h('span', null, isZh
+                  ? `先确认：税率含不含美国 12.5% 附加税？2026-07-24 起，中国和香港原产货多数要加。如果没含，直邮每件再多交 $${fl301.type11DutyUsd}，净利降到 $${fl301.type11NetProfitIfNotIncludedUsd}；9810 每件再多交 $${fl301.ddpDutyUsd}，净利降到 $${fl301.ddpNetProfitIfNotIncludedUsd}。在表单里选「没含，帮我加上」可以重算。`
+                  : `Check first: does your rate include the 12.5% Section 301 duty? From 2026-07-24 it applies to most China and Hong Kong origin goods. If not included, direct mail pays $${fl301.type11DutyUsd} more per unit (net $${fl301.type11NetProfitIfNotIncludedUsd}) and 9810 pays $${fl301.ddpDutyUsd} more (net $${fl301.ddpNetProfitIfNotIncludedUsd}). Choose "Not included, add it" in the form to recalculate.`),
+              ),
+            ),
           h(
             'div',
             {
@@ -3542,14 +3623,16 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma }) {
+    function buildAllInitialForms() {
+      const init = {}
+      for (const sc of CALC_SCENARIOS) init[sc.code] = buildInitialValues(sc)
+      return init
+    }
+
+    function CalculatorTab({ t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma, localResetNonce = 0 }) {
       const [activeCode, setActiveCode] = useState(CALC_SCENARIOS[0].code)
       const [searchTerm, setSearchTerm] = useState('')
-      const [forms, setForms] = useState(() => {
-        const init = {}
-        for (const sc of CALC_SCENARIOS) init[sc.code] = buildInitialValues(sc)
-        return init
-      })
+      const [forms, setForms] = useState(buildAllInitialForms)
       const [showAdv, setShowAdv] = useState(false)
       const [showSteps, setShowSteps] = useState(false)
       const [seededFromAudit, setSeededFromAudit] = useState(false)
@@ -3557,6 +3640,7 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [result, setResult] = useState(null)
       const [startCalculation, invalidateCalculation] = useLatestRequest()
+      const prevResetRef = useRef(localResetNonce)
 
       const sc = CALC_SCENARIOS.find((x) => x.code === activeCode) || CALC_SCENARIOS[0]
       const vals = forms[sc.code] || {}
@@ -3567,6 +3651,17 @@ window.__ModuleLoader__.load({
         setErr('')
         setBusy(false)
       }
+
+      // 换客户/清空本地数据时重置所有算税场景表单，避免残留上一家数值（不改动 useState 槽位顺序）。
+      useEffect(() => {
+        if (localResetNonce === prevResetRef.current) return
+        prevResetRef.current = localResetNonce
+        setForms(buildAllInitialForms())
+        setSeededFromAudit(false)
+        setShowAdv(false)
+        setShowSteps(false)
+        resetCalculation()
+      }, [localResetNonce, invalidateCalculation])
 
       const setField = (k, v) => {
         resetCalculation()
@@ -3740,6 +3835,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
               h('button', { type: 'button', className: 'ftx-btn-pri', disabled: busy, onClick: () => runCalc(sc, vals) }, busy ? (isZh ? '计算中…' : 'Calculating…') : (isZh ? '立即计算' : 'Calculate')),
+              h('button', { type: 'button', className: 'ftx-btn-sec', disabled: busy, onClick: () => { resetCalculation(); setForms((prev) => ({ ...prev, [sc.code]: buildInitialValues(sc) })); setSeededFromAudit(false); setShowAdv(false); setShowSteps(false) } }, isZh ? '重置表单' : 'Reset form'),
               result && h('button', { type: 'button', className: 'ftx-btn-sec', onClick: () => onCopyText('calc-ai', aiPrompt) }, copiedKey === 'calc-ai' ? t.copied : (isZh ? '复制结果去对话' : 'Copy result')),
               result && typeof onOpenIma === 'function' &&
                 h('button', { type: 'button', className: 'ftx-btn-sec', onClick: () => onOpenIma(imaQuery) }, t.imaQuickBtn, h('span', { className: 'ftx-badge net', style: { marginLeft: 4 } }, t.netTag)),
@@ -3759,7 +3855,9 @@ window.__ModuleLoader__.load({
               (isPending || isSimulated) &&
                 h('div', { className: 'ftx-notice', role: 'status' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, isPending
                   ? (isZh ? '待确认：必要信息没填齐，没有计算。补齐后重算；只想看政策影响，可把「按政策模拟」选为「是」。' : 'Pending: required facts are missing, nothing was calculated. Complete them, or turn on Policy Simulation.')
-                  : (isZh ? '政策模拟，非实际业务结果。不能用于报价定稿、申报或入账。' : 'Policy simulation, not an actual business result. Do not use it for quoting, filing or booking.')))),
+                  : (isZh
+                      ? `政策模拟，非实际业务结果。不能用于报价定稿、申报或入账。${result.oldRebateRateAssumed ? (result.exportDate ? '当前原退税率为默认假设值，请按商品编码与出口日期核实。' : '当前原退税率为未填日期时的默认假设值，请按商品编码与出口日期核实。') : ''}`
+                      : `Policy simulation, not an actual business result. Do not use it for quoting, filing or booking.${result.oldRebateRateAssumed ? ' The baseline rebate rate is an assumed default; verify against the HS code and export date.' : ''}`)))),
               h('div', { className: 'ftx-num', style: { fontSize: 18, fontWeight: 700, color: (result.eligible === false || result.exceeded === true || result.exceeds150Threshold === true || result.withinLimit === false) ? 'var(--ftx-p1-fg)' : 'var(--ftx-ink)', lineHeight: 1.5 } }, headline),
               renderV9ResultCards({ code: sc.code, result, isZh }),
               h(
@@ -4352,6 +4450,7 @@ window.__ModuleLoader__.load({
       const [manualKbId, setManualKbId] = useState('')
       const [kbs, setKbs] = useState([])
       const [saving, setSaving] = useState(false)
+      const [confirmClear, setConfirmClear] = useState(false)
       const [testing, setTesting] = useState(false)
       const [probingUpdate, setProbingUpdate] = useState(false)
       const [updateMsg, setUpdateMsg] = useState('')
@@ -4421,11 +4520,13 @@ window.__ModuleLoader__.load({
 
       if (status?.browserStandalone) {
         const onClearLocalWebData = async () => {
+          if (!confirmClear) { setConfirmClear(true); return }
+          setConfirmClear(false)
           setSaving(true); setMsg(null)
           try {
             const data = await callApi('/browser/clear-local', { method: 'POST', body: '{}' })
             if (typeof onLocalDataCleared === 'function') onLocalDataCleared()
-            setMsg({ ok: true, text: isZh ? '已清除本机浏览器归档、汇率及当前页未导出的内存账单。' : 'Cleared local browser archives, FX rates, and in-memory statements.' })
+            setMsg({ ok: true, text: isZh ? '已清除本机浏览器归档、汇率、核对勾选及当前页未导出的内存账单。' : 'Cleared local browser archives, FX rates, and in-memory statements.' })
             await refreshStatus(data?.status || undefined)
           } catch (err) {
             setMsg({ ok: false, text: err.message })
@@ -4447,7 +4548,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' } },
-              h('button', { type: 'button', className: 'ftx-btn-sm danger', style: { height: 36, padding: '0 14px' }, disabled: saving, onClick: onClearLocalWebData }, saving ? (isZh ? '清理中…' : 'Clearing…') : (isZh ? '清除本机浏览器归档与汇率' : 'Clear Browser Storage')),
+              h('button', { type: 'button', className: 'ftx-btn-sm danger', style: { height: 36, padding: '0 14px' }, disabled: saving, onBlur: () => setConfirmClear(false), onClick: onClearLocalWebData }, saving ? (isZh ? '清理中…' : 'Clearing…') : confirmClear ? (isZh ? '再点一次，清除后无法恢复' : 'Click again to clear permanently') : (isZh ? '清除本机浏览器归档与汇率' : 'Clear Browser Storage')),
               msg && h('span', { style: { fontSize: 13, fontWeight: 600, color: msg.ok ? 'var(--ftx-ok)' : 'var(--ftx-p0-fg)' } }, msg.text),
             ),
           ),
@@ -4574,6 +4675,7 @@ window.__ModuleLoader__.load({
       const [copyErrorMsg, setCopyErrorMsg] = useState('')
       const [calcSeed, setCalcSeed] = useState(null)
       const [localResetNonce, setLocalResetNonce] = useState(0)
+      const [batchResetNonce, setBatchResetNonce] = useState(0)
       const effectiveResetNonce = localResetNonce + (Number(externalResetNonce) || 0)
       const [imaDrawer, setImaDrawer] = useState({ open: false, query: '', nonce: 0 })
       const [startStatus] = useLatestRequest()
@@ -4715,10 +4817,10 @@ window.__ModuleLoader__.load({
             ),
           ),
           copyErrorMsg && h('div', { className: 'ftx-notice', role: 'status', 'aria-live': 'polite' }, h('div', { className: 'ftx-notice-row' }, h(Icon, { kind: 'alert', size: 16 }), h('span', null, copyErrorMsg))),
-          h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, isZh, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual: () => setTab('annual') })),
-          h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
+          h('div', { style: { display: tab === 'radar' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(StatementRadarTab, { active: tab === 'radar', localResetNonce: effectiveResetNonce, t, isZh, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual: () => setTab('annual'), onBatchChanged: () => { setCalcSeed(null); setBatchResetNonce((n) => n + 1) } })),
+          h('div', { style: { display: tab === 'calc' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(CalculatorTab, { localResetNonce: effectiveResetNonce + batchResetNonce, t, isZh, onCopyText, copiedKey, calcSeed, onOpenIma })),
           h('div', { style: { display: tab === 'annual' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(AnnualArchiveTab, { active: tab === 'annual', localResetNonce: effectiveResetNonce, t, isZh, onOpenIma })),
-          h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => setLocalResetNonce((n) => n + 1) })),
+          h('div', { style: { display: tab === 'settings' ? 'block' : 'none', minWidth: 0, maxWidth: '100%' } }, h(SettingsTab, { t, isZh, status, refreshStatus, marketUpdate, onUpdateProbe: setMarketUpdate, onLocalDataCleared: () => { setCalcSeed(null); setLocalResetNonce((n) => n + 1) } })),
           h(ImaQuickDrawer, {
             open: imaDrawer.open,
             initialQuery: imaDrawer.query,

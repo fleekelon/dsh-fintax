@@ -65,8 +65,23 @@ function collectFailedFileNames(rawMsg, uploadedNames = [], coverage = null) {
   return names
 }
 
+// 空文件和重复文件不是格式问题，单独说明原因，避免让人去重新导出模板。
+function describeSkippedFiles(uploadedNames = [], coverage = null, isZh = true) {
+  const skipped = (coverage?.files || []).filter((f) => f.code === 'EMPTY_FILE' || f.code === 'DUPLICATE_FILE')
+  const nameOf = (idx) => uploadedNames[Number(idx) - 1] || (isZh ? `第 ${idx} 份` : `file ${idx}`)
+  return skipped.map((f) => f.code === 'EMPTY_FILE'
+    ? (isZh ? `「${nameOf(f.fileIndex)}」是空文件。` : `"${nameOf(f.fileIndex)}" is empty.`)
+    : (isZh
+      ? `「${nameOf(f.fileIndex)}」和「${nameOf(f.duplicateOf)}」内容完全相同，只计入一次。`
+      : `"${nameOf(f.fileIndex)}" is identical to "${nameOf(f.duplicateOf)}" and was counted once.`)).join('')
+}
+
 function friendlyParseError(rawMsg, uploadedNames = [], coverage = null, isZh = true) {
   const msg = String(rawMsg || '')
+  const failedFiles = (coverage?.files || []).filter((f) => f.status !== 'parsed')
+  if (failedFiles.length && failedFiles.every((f) => f.code === 'EMPTY_FILE')) {
+    return describeSkippedFiles(uploadedNames, coverage, isZh) + (isZh ? '请重新导出账单后再导入。' : ' Export the statement again and re-import.')
+  }
   const failedNames = collectFailedFileNames(msg, uploadedNames, coverage)
   const isFmtErr = /表头|未识别|无法识别|格式|模板|空/.test(msg)
   if (isFmtErr || !msg) {
@@ -86,7 +101,7 @@ function friendlyParseError(rawMsg, uploadedNames = [], coverage = null, isZh = 
   return msg
 }
 
-export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh = true, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual }) {
+export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh = true, status, refreshStatus, onCopyText, copiedKey, onJumpToCalc, onOpenIma, onJumpToAnnual, onBatchChanged }) {
   const [dragging, setDragging] = useState(false)
   const [platform, setPlatform] = useState('auto')
   const [source, setSource] = useState(null)
@@ -124,6 +139,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   const [histState, setHistState] = useState({ history: [], rolling12m: null })
   const [historyRevision, setHistoryRevision] = useState(0)
   const [historyPage, setHistoryPage] = useState(0)
+  const [pendingDeleteId, setPendingDeleteId] = useState('')
   const [historyError, setHistoryError] = useState('')
   const [startHistory, invalidateHistory] = useLatestRequest()
   const [startHistoryDelete] = useLatestRequest()
@@ -135,6 +151,8 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   const [snapEntity, setSnapEntity] = useState('')
   const [snapEntityKey, setSnapEntityKey] = useState('')
   const [snapDistinctNewEntity, setSnapDistinctNewEntity] = useState(false)
+  const [snapKeyRenamed, setSnapKeyRenamed] = useState(false)
+  const [snapKeyOwner, setSnapKeyOwner] = useState('')
   const [snapStore, setSnapStore] = useState('')
   const [snapVatType, setSnapVatType] = useState('unknown')
   const [snapCitMode, setSnapCitMode] = useState('unknown')
@@ -147,6 +165,13 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   const [includeAppendix, setIncludeAppendix] = useState(false)
   const fileInputRef = useRef(null)
 
+  // 换一批账单就可能换了一家公司：上一家的主体、编码、纳税身份和已申报额都不能带过来。
+  const resetBatchOwner = () => {
+    setDeclaredCny('')
+    setSnapEntity(''); setSnapEntityKey(''); setSnapDistinctNewEntity(false); setSnapKeyRenamed(false); setSnapKeyOwner('')
+    setSnapVatType('unknown'); setSnapCitMode('unknown')
+  }
+
   useEffect(() => {
     if (!localResetNonce) return
     invalidateParse(); invalidateReportExport(); invalidateSnapshot(); invalidateHistory(); invalidateTrend()
@@ -157,6 +182,8 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     setSnapConflict(null); setSnapMsg(''); setSnapMonth(''); setSnapLabel(''); setJustArchivedMonth('')
     setActiveEntityFilter(''); setHistState({ history: [], rolling12m: null })
     setViewMode('auto'); setActiveDrawer(null); setExportMenuOpen(false)
+    resetBatchOwner(); setSnapStore(''); setSnapZeroSales(false); setLastUploadedNames([])
+    setResolvedStore({}); setNetConsent(false); setPendingNetQuery('')
     setHistoryRevision((prev) => prev + 1)
   }, [localResetNonce, invalidateParse, invalidateReportExport, invalidateSnapshot, invalidateHistory, invalidateTrend])
 
@@ -287,6 +314,9 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     setLastUploadedNames(arr.map((f) => f.name).filter(Boolean))
     const request = beginParse({ idx: 1, total: arr.length, name: arr[0].name })
     setSource(null)
+    resetBatchOwner()
+    onBatchChanged?.()
+    if (activeEntityFilter) selectEntity('')
     if (arr.length > MAX_UPLOAD_FILES || arr.reduce((sum, file) => sum + file.size, 0) > MAX_UPLOAD_BYTES) {
       setErr(`本次选择 ${arr.length} 份账单，超过单批 24 份或 20 MiB 上限。尚未读取任何文件，请分批选择。`)
       setBusy(false); setParseProgress(null); return
@@ -301,7 +331,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
       if (!request.isCurrent()) return
       const batch = { files: encoded, fingerprint: contentFingerprint(encoded) }
       setSource(batch)
-      await runParse(batch, { request, isNew: true })
+      await runParse(batch, { request, declared: '', isNew: true })
     } catch (e) {
       if (request.isCurrent()) { setErr(e.message); setBusy(false); setParseProgress(null) }
     }
@@ -311,6 +341,8 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     setLastUploadedNames([])
     const batch = { demo: modeKey }
     setSource(batch)
+    resetBatchOwner()
+    onBatchChanged?.()
     const presetDeclared = modeKey === 'v7' ? '330000' : modeKey === 'v9' ? '400000' : '580000'
     setDeclaredCny(presetDeclared)
     const request = beginParse(modeKey === 'v9' ? { idx: 1, total: 7, name: 'Amazon_US_2026-11.csv' } : null)
@@ -324,6 +356,9 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     const fields = { html: 'reportHtml', csv: 'anomaliesCsv', md: 'reportMd' }
     const names = { html: '跨境月结核对单.html', csv: '财务明细核对清单.csv', md: '跨境月结核对单.md' }
     const mime = { html: 'text/html', csv: 'text/csv', md: 'text/markdown' }
+    // 同月的两家公司会导出同名文件，填了主体就写进文件名；示例单独标明。
+    const owner = source?.demo ? (isZh ? '示例' : 'demo') : snapEntity.trim().replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, '').slice(0, 40).trim()
+    const withOwner = (name) => (owner ? name.replace(/(\.[a-z]+)$/i, `-${owner}$1`) : name)
     setReportExporting(true)
     try {
       if (cacheToken) {
@@ -334,7 +369,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
           })
           if (!request.isCurrent()) return
           if (typeof cachedRes?.content === 'string') {
-            downloadText(cachedRes.content, cachedRes.filename || names[format], cachedRes.mimeType || `${mime[format]};charset=utf-8`)
+            downloadText(cachedRes.content, withOwner(cachedRes.filename || names[format]), cachedRes.mimeType || `${mime[format]};charset=utf-8`)
             return
           }
         } catch (cacheErr) {
@@ -351,7 +386,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
       if (typeof res?.cacheToken === 'string' && res.cacheToken) setCacheToken(res.cacheToken)
       const content = res?.[fields[format]]
       if (typeof content !== 'string') throw new Error('服务未返回导出内容')
-      downloadText(content, names[format], `${mime[format]};charset=utf-8`)
+      downloadText(content, withOwner(names[format]), `${mime[format]};charset=utf-8`)
     } catch (e) {
       if (request.isCurrent()) setErr(`导出失败：${e.message}`)
     } finally {
@@ -360,6 +395,13 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   }
 
   const normalizedEntity = (name) => String(name || '待认领').trim().toLowerCase().replace(/\s+/g, ' ')
+
+  const findKeyOwner = (entries, name, key) => {
+    if (!String(key).trim() || !String(name).trim()) return ''
+    const labels = (entries || []).filter((it) => it.ownershipStatus === 'claimed' && normalizedEntity(it.entityKey) === normalizedEntity(key))
+      .map((it) => it.entityLabel || it.entityName || '').filter(Boolean)
+    return labels.length && !labels.some((label) => normalizedEntity(label) === normalizedEntity(name)) ? labels[0] : ''
+  }
 
   const handleSaveSnapshot = async (conflictMode = 'check', target = null) => {
     if (!canArchive || snapshotSaveLock.current) return
@@ -381,6 +423,17 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     const request = startSnapshot()
     snapshotSaveLock.current = true; setSnapSaving(true); setSnapMsg('')
     try {
+      if (trimmedKey && !snapKeyRenamed) {
+        // 列表可能正按某一家筛选，核对编码要看全部归档。
+        const entries = activeEntityFilter ? (await callApi('/history', { signal: request.signal })).history : histState.history
+        if (!request.isCurrent()) return
+        const owner = findKeyOwner(entries, trimmedName, trimmedKey)
+        if (owner) {
+          setSnapKeyOwner(owner)
+          setSnapMsg(`失败：编码 ${trimmedKey} 已归在「${owner}」名下。请改用本公司的编码；确实是同一家公司改名，请先勾选确认`)
+          return
+        }
+      }
       const plats = [...new Set((data.summaries || []).map((s) => s.platform).filter(Boolean))]
       const res = await callApi('/history', {
         method: 'POST', signal: request.signal,
@@ -480,6 +533,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
   const fundChain = data?.consolidated?.fundChain || null
   const mixedSheets = data?.consolidated?.mixedCurrencySheets || []
   const isWalletOnly = Boolean(data?.summaries?.length && data.summaries.every((item) => item.role === 'settlement_wallet' || item.role === 'bank_receipt'))
+  const resultIncomplete = Boolean(hasPartialCoverage || (data?.consolidated?.ready === false && !isWalletOnly))
   const thresholdsApplicable = Boolean(activeEntityFilter && r12?.thresholdApplicable === true)
   const matchingClaimedEntities = useMemo(() => {
     const trimmed = snapEntity.trim()
@@ -494,6 +548,8 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     }
     return [...map.values()]
   }, [histState.history, snapEntity])
+  // 编码决定归到哪家公司。同一编码配了不同名称，多半是上一家的编码没改。
+  const keyOwnerName = findKeyOwner(histState.history, snapEntity, snapEntityKey) || snapKeyOwner
   const historyList = activeEntityFilter ? histState.history.filter((entry) => normalizedEntity(entry.entityName) === normalizedEntity(activeEntityFilter)) : histState.history
   const lastHistoryPage = Math.max(0, Math.ceil(historyList.length / 12) - 1)
   const visibleHistoryPage = Math.min(historyPage, lastHistoryPage)
@@ -657,8 +713,15 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
       { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
       h('div', { style: { fontSize: 13, color: 'var(--ftx-mut)' } }, '归档后将自动计入该主体的 12 个月滚动登记线与年度汇总，仅保存月度汇总数字与主体标签。'),
       h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '归档月份', h('input', { type: 'month', value: snapMonth, disabled: snapSaving, readOnly: Boolean(data?.archiveMonth), onChange: (e) => { setSnapMonth(e.target.value); setSnapConflict(null) }, className: 'ftx-input' })),
-      h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '公司主体', h('input', { type: 'text', value: snapEntity, disabled: snapSaving, onChange: (e) => { setSnapEntity(e.target.value); setSnapConflict(null) }, placeholder: '公司主体(防串账)', className: 'ftx-input' })),
-      h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '主体唯一编码 / 信用代码（同名必填）', h('input', { type: 'text', value: snapEntityKey, disabled: snapSaving, 'aria-label': '主体唯一编码', onChange: (e) => { setSnapEntityKey(e.target.value); setSnapConflict(null) }, placeholder: '信用代码/entityKey(同名必填)', className: 'ftx-input' })),
+      h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '公司主体', h('input', { type: 'text', value: snapEntity, disabled: snapSaving, onChange: (e) => { setSnapEntity(e.target.value); setSnapKeyRenamed(false); setSnapKeyOwner(''); setSnapConflict(null) }, placeholder: '公司主体(防串账)', className: 'ftx-input' })),
+      h('label', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 } }, '主体唯一编码 / 信用代码（同名必填）', h('input', { type: 'text', value: snapEntityKey, disabled: snapSaving, 'aria-label': '主体唯一编码', onChange: (e) => { setSnapEntityKey(e.target.value); setSnapKeyRenamed(false); setSnapKeyOwner(''); setSnapConflict(null) }, placeholder: '信用代码/entityKey(同名必填)', className: 'ftx-input' })),
+      keyOwnerName &&
+        h(
+          'div',
+          { 'data-testid': 'entity-key-owner', className: 'ftx-notice', role: 'alert', style: { padding: '10px 12px', fontSize: 13 } },
+          h('div', null, `这个编码已归在「${keyOwnerName}」名下，继续归档会把两家的数字合到一起。`),
+          h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontSize: 12 } }, h('input', { type: 'checkbox', checked: snapKeyRenamed, onChange: (e) => setSnapKeyRenamed(e.target.checked) }), '是同一家公司改了名称'),
+        ),
       matchingClaimedEntities.length > 0 && !snapEntityKey.trim() &&
         h(
           'div',
@@ -842,7 +905,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
             'div',
             { key: it.id, className: 'ftx-kv', style: { alignItems: 'center' } },
             h('div', { className: 'ftx-hist-text' }, h('strong', null, `${it.month} · ${ent}`), h('div', { style: { fontSize: 12, color: 'var(--ftx-mut)' } }, `${it.storeScope || it.label || ''}${it.zeroSalesConfirmed ? ' [零收入]' : ''} · ${money(it.netSalesCny)}`)),
-            h('button', { type: 'button', className: 'ftx-btn-sm', onClick: () => handleDeleteSnapshot(it.id) }, '删除'),
+            h('button', { type: 'button', className: `ftx-btn-sm${pendingDeleteId === it.id ? ' danger' : ''}`, onBlur: () => setPendingDeleteId(''), onClick: () => { if (pendingDeleteId !== it.id) { setPendingDeleteId(it.id); return } setPendingDeleteId(''); handleDeleteSnapshot(it.id) } }, pendingDeleteId === it.id ? '确认删除' : '删除'),
           )
         }),
         lastHistoryPage > 0 &&
@@ -969,12 +1032,15 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
               ? friendlyParseError(err, lastUploadedNames, failedCoverage, isZh)
               : hasPartialCoverage
                 ? (() => {
-                    const failedNames = collectFailedFileNames('', lastUploadedNames, data.coverage)
-                    const cnt = data.coverage.files.filter((f) => f.status !== 'parsed').length
+                    const skipped = describeSkippedFiles(lastUploadedNames, data.coverage, isZh)
+                    const broken = data.coverage.files.filter((f) => f.status !== 'parsed' && f.code !== 'EMPTY_FILE' && f.code !== 'DUPLICATE_FILE')
+                    if (!broken.length) return skipped + (isZh ? '请去掉这些文件后重新导入，才能导出和归档。' : ' Remove them and re-import to export or archive.')
+                    const failedNames = collectFailedFileNames('', lastUploadedNames, { files: broken })
+                    const cnt = broken.length
                     const namePart = failedNames.length ? `（${failedNames.join(isZh ? '、' : ', ')}）` : ''
                     return isZh
-                      ? `本批有 ${cnt} 份文件${namePart}未完整识别。可从平台重新导出 CSV 后再拖进来，其余文件已照常出结果。`
-                      : `${cnt} file(s)${namePart} were partially parsed. Re-export raw CSV and drop again; other files are shown below.`
+                      ? `${skipped}本批有 ${cnt} 份文件${namePart}未完整识别。请从平台重新导出 CSV，再整批导入。下方只含已识别的内容，补齐前不能导出或归档。`
+                      : `${skipped}${cnt} file(s)${namePart} were partially parsed. Re-export raw CSV and re-import the whole batch. Results below cover recognized data only; export and archive stay locked.`
                   })()
                 : mixedSheets.length > 0
                   ? (isZh
@@ -1077,10 +1143,10 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
           : h(
               'section',
               { className: 'ftx-card ftx-hero' },
-              h('div', { className: `ftx-hero-ico${p0OpenCount === 0 && !mixedSheets.length ? ' ok' : ''}` }, h(Icon, { kind: p0OpenCount === 0 && !mixedSheets.length ? 'check' : 'alert', size: 16 })),
+              h('div', { className: `ftx-hero-ico${p0OpenCount === 0 && !mixedSheets.length && !resultIncomplete ? ' ok' : ''}` }, h(Icon, { kind: p0OpenCount === 0 && !mixedSheets.length && !resultIncomplete ? 'check' : 'alert', size: 16 })),
               h('div', { className: 'ftx-hero-copy' },
-                h('h2', { className: 'ftx-hero-title' }, mixedSheets.length ? (isZh ? '账单混有多个币种，先拆分再导入' : 'Mixed currencies — split the file and re-import') : p0OpenCount > 0 ? (isZh ? `还有 ${p0OpenCount} 件要先处理` : `${p0OpenCount} priority item(s) to handle first`) : (openIssues.length > 0 ? (isZh ? `没有待标记的先处理事项，还有 ${openIssues.length} 件可留意` : `No open priority items — ${openIssues.length} note(s) left`) : unifiedIssues.length > 0 ? (isZh ? '事项已全部标记，待人工复核' : 'All items marked — pending review') : (isZh ? '未检出需要处理的事项' : 'No items to handle found'))),
-                h('p', { className: 'ftx-hero-sub' }, mixedSheets.length ? (isZh ? '拆分前不出合计，离 ' : 'No totals until split · ') : p0OpenCount > 0 ? (isZh ? '请先处理并留好凭证，离 ' : 'Handle these and keep evidence · ') : (isZh ? '核对单供人工复核，离 ' : 'Report is for manual review · '), h('span', { className: 'ftx-nowrap ftx-num' }, deadline.dateStr), isZh ? ` 报送还有 ${deadline.daysLeft} 天` : ` filing in ${deadline.daysLeft}d`),
+                h('h2', { className: 'ftx-hero-title' }, mixedSheets.length ? (isZh ? '账单混有多个币种，先拆分再导入' : 'Mixed currencies — split the file and re-import') : p0OpenCount > 0 ? (isZh ? `还有 ${p0OpenCount} 件要先处理` : `${p0OpenCount} priority item(s) to handle first`) : resultIncomplete ? (isZh ? '账单还没识别全，暂时没有核对结论' : 'Import incomplete — no conclusion yet') : (openIssues.length > 0 ? (isZh ? `没有待标记的先处理事项，还有 ${openIssues.length} 件可留意` : `No open priority items — ${openIssues.length} note(s) left`) : unifiedIssues.length > 0 ? (isZh ? '事项已全部标记，待人工复核' : 'All items marked — pending review') : (isZh ? '未检出需要处理的事项' : 'No items to handle found'))),
+                h('p', { className: 'ftx-hero-sub' }, mixedSheets.length ? (isZh ? '拆分前不出合计，离 ' : 'No totals until split · ') : p0OpenCount > 0 ? (isZh ? '请先处理并留好凭证，离 ' : 'Handle these and keep evidence · ') : resultIncomplete ? (isZh ? '先按上面的提示补齐再看结果，离 ' : 'Complete the import first · ') : (isZh ? '核对单供人工复核，离 ' : 'Report is for manual review · '), h('span', { className: 'ftx-nowrap ftx-num' }, deadline.dateStr), isZh ? ` 报送还有 ${deadline.daysLeft} 天` : ` filing in ${deadline.daysLeft}d`),
               ),
               unifiedIssues.length > 0 &&
                 h(
@@ -1100,7 +1166,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
               { key: c.key, className: 'ftx-kpi' },
               h('div', { className: 'ftx-kpi-lbl' }, c.label),
               h('div', { className: 'ftx-kpi-val' }, h('span', { className: 'ftx-nowrap' }, c.value), c.pct && h('span', { className: 'ftx-kpi-pct ftx-nowrap' }, c.pct)),
-              h('div', { className: 'ftx-kpi-foot' }, h(ConfidenceBadge, { kind: c.badge, isZh }), h('button', { type: 'button', className: 'ftx-link', onClick: () => setActiveDrawer(`source:${c.key}`) }, c.footLink, h(Icon, { kind: 'chevRight', size: 14 }))),
+              h('div', { className: 'ftx-kpi-foot' }, c.value !== '—' && h(ConfidenceBadge, { kind: c.badge, isZh }), h('button', { type: 'button', className: 'ftx-link', onClick: () => setActiveDrawer(`source:${c.key}`) }, c.footLink, h(Icon, { kind: 'chevRight', size: 14 }))),
             ),
           ),
         ),
@@ -1191,7 +1257,7 @@ export function StatementRadarTab({ active = true, localResetNonce = 0, t, isZh 
     h(
       'div',
       { className: 'ftx-foot' },
-      h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h('i', { className: 'ftx-dot' }), data ? (isZh ? `本机计算，${fmtSecLabel(data.elapsedMs, true)} · 汇率和主体下次自动沿用` : `Local compute, ${fmtSecLabel(data.elapsedMs, false)} · FX & entity remembered`) : (isZh ? '本机离线计算 · 汇率和主体下次自动沿用' : 'Local offline compute · FX & entity remembered')),
+      h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h('i', { className: 'ftx-dot' }), data ? (isZh ? `本机计算，${fmtSecLabel(data.elapsedMs, true)} · 换一批账单需重填主体` : `Local compute, ${fmtSecLabel(data.elapsedMs, false)} · Entity resets per batch`) : (isZh ? '本机离线计算 · 换一批账单需重填主体' : 'Local offline compute · Entity resets per batch')),
       h('span', { className: 'ftx-num' }, isZh ? '结果供人工核查' : 'For manual verification'),
     ),
     renderDrawerContent(),

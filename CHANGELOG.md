@@ -4,6 +4,9 @@ All notable changes to `dsh-fintax` will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **US 12.5% Section 301 Forced-Labor Duty (`lib/calc_crossborder.js`, `src/client/calc_specs.js`, `src/client/tab_calc.js`, `index.js`, `skills/*`)**: China (HTSUS 9903.05.31) and Hong Kong (9903.05.43) origin goods pay an extra 12.5% from 2026-07-24 (91 FR 47318, CSMS #69326983), which `us_t86_vs_9810_ddp` never mentioned. The new `forcedLabor301` input states whether the entered total rate already includes it (`included`), should have it added (`add`) or is exempt (`exempt`). When it is not stated, the entered rate is left unchanged and the result shows how much duty and profit would change. Entry dates before 2026-07-24 are never charged.
+
 ### Fixed (Statement Check-Off, Rebate & Report Defects)
 - **Month-End Checkmarks Leaking Across Clients (`src/client/tab_audit.js`, `src/client/audit_tables.js`, `src/client/api.js`)**: "Mark as handled" state was keyed by platform, month and row count only, so a second client with the same shape could open straight on the "all done" screen. The key now includes a content fingerprint of the imported files, and two same-platform files in one batch no longer share checkmarks. Checkmarks saved by earlier versions cannot be attributed to a client and are not reused.
 - **Extra 0.01 at an Unchanged Rebate Rate (`lib/calc_extra.js`)**: `export_rebate_cancel_impact` rounding tolerance now scales with the batch amount, so batches above about 4.19 million CNY no longer suggest a one-cent price increase when the old and new rates are equal.
@@ -12,6 +15,13 @@ All notable changes to `dsh-fintax` will be documented in this file.
 - **Reports Silently Stopping at 30 Items (`lib/report_core.js`)**: HTML and Markdown reports list every P0/P1 item; only P2 items beyond 30 are folded, with the number left out stated.
 - **Rebate Changes Applied Before They Take Effect (`lib/calc_extra.js`)**: bamboo/e-cigarette items keep their old rebate rate until 2027-04-01 (batteries and PV likewise before 2026-04-01).
 - **Completion Screen Overstated the Review (`src/client/tab_audit.js`)**: checking off every item no longer says the month is ready for the boss. It says the items were marked by hand, that no evidence was received or verified, and what the bank receipt status is.
+- **Calculator Values Kept When Switching Clients (`src/client/main.js`, `src/client/tab_audit.js`, `src/client/tab_calc.js`)**: starting a new batch, loading a sample or clearing data now resets the calculator form; a "reset form" button was added.
+- **One Empty File Rejected the Whole Upload (`index.js`, `lib/parse_worker.js`)**: empty and duplicate files are now marked one by one and the rest still parse.
+- **Assumed Values Not Shown (`lib/calc_extra.js`, `lib/calc_crossborder.js`)**: the rebate simulation states its default assumptions when no export date is given, bamboo goods stay exempt before the rebate change takes effect, and EU warehouse totals entered as one figure are no longer shown as a broken sum.
+- **Temu Refund Signs (`lib/platforms_extra.js`)**: negative or bracketed refunds are normalized row by row so net sales cannot exceed gross; batches whose rows do not balance can no longer be archived.
+- **Rows Without Dates Merged Into the Month (`lib/statement_shared.js`, all sales platforms and bank receipts)**: the period is now "to be confirmed" and a P0 item is raised.
+- **Platform Detection by File Name (`lib/platforms_v9.js`, `lib/statement_core.js`)**: a file name alone can no longer override table headers, so a Temu statement with "SHEIN" in its name still parses as Temu.
+- **All Shopify USD Sales Counted as US Sales (`lib/platforms_extra.js`)**: orders are split by shipping country; files without a country column keep the conservative US count and say so.
 
 ### Changed
 - **`export_rebate_cancel_impact` Needs an Export Date**: without `exportDate` (or without a rebate rate the schedule cannot supply) it returns `status: 'pending_confirmation'` with `pendingFields` and `null` figures. Set `policySimulation: true` to model a policy without a real shipment; those results carry `resultType: 'policy_simulation'` and are labelled as not an actual business result.
