@@ -4,6 +4,10 @@ All notable changes to `dsh-fintax` will be documented in this file.
 
 ## [Unreleased]
 
+### Changed (Year-End Policy Sync, 2026-12-30)
+- **US Importer-of-Record Rule (`us_t86_vs_9810_ddp`, `src/client/*`, `skills/*`, `lib/ima.js`)**: follows CBP CSMS #70738275 (2026-12-22). Entries without a US/foreign importer declaration are rejected from 2027-01-05, failed CTPAT validations are warned through 2027-05-05 and rejected from 2027-05-06, and the exemption through 2028-07-05 requires a CTPAT application by 2027-01-31 plus certification. Any `entryDate` on or after 2027-01-05 now asks the user to confirm the declaration first. CBP has said a Temporary Final Rule will follow; its published text controls.
+- **China Export Notes (`lib/calc.js`, `lib/calc_extra.js`)**: new 2027 tariff codes `8507.8010` and `6910.1011/.1019/.1090` are flagged for rebate-rate verification instead of being hardcoded; export purpose confirmation under STA Notice 2026 No. 24 is limited to taxed exports for tax periods from 2027-01-01.
+
 ### Added
 - **US 12.5% Section 301 Forced-Labor Duty (`lib/calc_crossborder.js`, `src/client/calc_specs.js`, `src/client/tab_calc.js`, `index.js`, `skills/*`)**: China (HTSUS 9903.05.31) and Hong Kong (9903.05.43) origin goods pay an extra 12.5% from 2026-07-24 (91 FR 47318, CSMS #69326983), which `us_t86_vs_9810_ddp` never mentioned. The new `forcedLabor301` input states whether the entered total rate already includes it (`included`), should have it added (`add`) or is exempt (`exempt`). When it is not stated, the entered rate is left unchanged and the result shows how much duty and profit would change. Entry dates before 2026-07-24 are never charged.
 

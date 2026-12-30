@@ -117,7 +117,8 @@ function renderV9ResultCards({ code, result, isZh }) {
     const fior = result.breakdown?.fiorCtpatCompliance || null
     const fl301 = result.breakdown?.forcedLabor301 || null
     const fiorBlocked = fior?.clearanceBlocked === true
-    const fiorGraceWarning = !fiorBlocked && fior?.fiorGracePeriod === true && fior?.fiorCtpatCompliant === false
+    const fiorActive = fior?.fiorActiveOnEntry === true
+    const fiorIcpWarning = !fiorBlocked && fior?.fiorInformedCompliancePeriod === true && fior?.fiorCtpatCompliant === false
     const achHold = ieepa?.achHoldAlert === true || result.achHoldAlert === true || result.summary?.achHoldAlert === true
     const type11Ineligible = result.type11Eligible === false || result.breakdown?.type11Direct?.type11Eligible === false
     const t11Profit = result.type11NetProfitUsd ?? result.summary?.type11NetProfitUsd ?? result.breakdown?.type11Direct?.netProfitUsd ?? '—'
@@ -173,7 +174,7 @@ function renderV9ResultCards({ code, result, isZh }) {
           className: 'ftx-notice',
           style: fiorBlocked
             ? { borderColor: 'var(--ftx-p0-line)', background: 'var(--ftx-p0-bg)', color: 'var(--ftx-p0-fg)' }
-            : fiorGraceWarning
+            : fiorActive
               ? { borderColor: 'var(--ftx-p1-line)', background: 'var(--ftx-p1-bg)', color: 'var(--ftx-p1-fg)' }
               : undefined,
         },
@@ -183,15 +184,19 @@ function renderV9ResultCards({ code, result, isZh }) {
           h(Icon, { kind: 'alert', size: 16 }),
           h('span', null, fiorBlocked
             ? (isZh
-                ? 'P0 · FIOR 清关阻断（entryDate ≥ 2027-05-06）：CSMS #70652318 缓冲期已结束，ACE 已转入终态硬性拒单且未满足本土 IOR / CTPAT-validated 资质要求，请立即核验 CTPAT-validated 持牌报关行（91 FR 69977，2027-01-05 生效；111.29 延期最晚至 2027-05-06）。'
-                : 'P0 · FIOR Clearance Blocked (entryDate ≥ 2027-05-06): CSMS #70652318 grace period ended; ACE hard-rejects entries lacking domestic IOR or CTPAT-validated status (91 FR 69977 effective 2027-01-05; 111.29 max 2027-05-06).')
-            : fiorGraceWarning
+                ? 'P0 · 先确认 ACE 进口商身份申报 + 资格核验拒单阻断（entryDate ≥ 2027-05-06，CSMS #70738275）：① 未在 ACE 申报进口商属美国还是境外的，2027-01-05 起直接拒单，无宽限期；② 2027-05-06 起 CTPAT 等资格验证未通过的亦直接拒单。境外进口商想在 2028-07-05 前继续自报或用任意持牌报关行，须在 2027-01-31 23:59 前提交 CTPAT 申请并取得认证（已申请未获认证的境外进口商须用 CTPAT-validated/certified 报关行，已申请未获认证的报关行不得代理无 certified/validated 资质的境外进口商；2028-07-06 起未 validated 须用 CTPAT-validated 报关行）。CBP 称临时最终规则最迟 01-05 发布，正式文本出来后以它为准。'
+                : 'P0 · Confirm ACE IOR Declaration First + Qualification Rejection (entryDate ≥ 2027-05-06, CSMS #70738275): (1) Entries missing US vs. Foreign IOR declaration are rejected directly from 2027-01-05 with no phase-in; (2) Failed CTPAT qualification validations are also rejected from 2027-05-06. To self-file or use any licensed broker through 2028-07-05, a foreign IOR must apply for CTPAT by 2027-01-31 23:59 and become certified (timely applicants not yet certified must use a CTPAT-validated/certified broker, and uncertified applicant brokers cannot file for non-certified/validated foreign IORs; from 2028-07-06 non-validated foreign IORs must use a CTPAT-validated broker). CBP expects the TFR by 01-05; published text controls.')
+            : fiorIcpWarning
               ? (isZh
-                  ? 'P1 · FIOR 过渡缓冲期警告（CSMS #70652318，2027-01-05~05-05）：91 FR 69977 已生效申报 IOR 身份，缓冲期内 ACE 仅下发 warning 警告暂不硬性拒单，且临时允许委托 CTPAT-certified 或 CTPAT-validated 持牌报关行；须于 2027-05-05 前完成本土 IOR/无负担不动产或衔接终态 CTPAT-validated 报关行，05-06 起硬拒单。'
-                  : 'P1 · FIOR Grace Warning (CSMS #70652318, 2027-01-05 to 2027-05-05): 91 FR 69977 is effective for IOR declaration; during grace ACE issues warnings without outright rejection and temporarily allows CTPAT-certified or CTPAT-validated brokers; finalize domestic IOR or CTPAT-validated broker before 2027-05-06 hard rejection.')
-              : (isZh
-                  ? '2027-01-05 美线清关要求（91 FR 69977 + CSMS #70652318）：2027-01-05 生效首日起须申报 US/Foreign IOR 身份；01-05~05-05 为 ACE 警告缓冲期（仅发 warning 不硬拒单，临时兼容 CTPAT-certified），2027-05-06 起转入 ACE 硬性拒单及终态 CTPAT-validated 严格核验。'
-                  : '2027-01-05 US Requirement (91 FR 69977 + CSMS #70652318): Declare US/Foreign IOR from 2027-01-05; 01-05 to 05-05 is ACE warning-only grace period (CTPAT-certified temporarily allowed), shifting to hard rejection & CTPAT-validated enforcement on 2027-05-06.')),
+                  ? 'P1 · 先确认 ACE 进口商身份申报（未报直接拒单）+ 知情合规期警告（CSMS #70738275，2027-01-05~05-05）：① 本工具不知是否已申报进口商是美国还是境外——2027-01-05 起未申报身份直接拒单，无宽限期；② 已申报身份但 CTPAT 等资格验证未通过的，2027-05-05 23:59 前只警告、05-06 起拒单；③ 境外进口商想在 2028-07-05 前继续自报或用任意持牌报关行，须在 2027-01-31 23:59 前提交 CTPAT 申请并取得认证（已申请未获认证的境外进口商须用 CTPAT-validated/certified 报关行；已申请未获认证的报关行不得代理无 certified/validated 资质的境外进口商；2028-07-06 起未 validated 须用 CTPAT-validated 报关行）。CBP 称临时最终规则最迟 01-05 发布，正式文本出来后以它为准。'
+                  : 'P1 · Confirm ACE IOR Status First (Missing = Immediate Reject) + ICP Qualification Warning (CSMS #70738275, 2027-01-05 to 05-05): (1) Confirm US vs. Foreign IOR is declared in ACE—entries without it are rejected from 2027-01-05 with no phase-in; (2) If declared, failed CTPAT validations receive warnings only through 2027-05-05 23:59 and are rejected from 05-06; (3) Foreign IORs seeking to self-file or use any licensed broker through 2028-07-05 must apply for CTPAT by 2027-01-31 23:59 and get certified (timely applicants not yet certified must use a CTPAT-validated/certified broker; uncertified applicant brokers cannot file for non-certified/validated foreign IORs; from 2028-07-06 non-validated foreign IORs must use a CTPAT-validated broker). CBP expects the TFR by 01-05; published text controls.')
+              : fiorActive
+                ? (isZh
+                    ? 'P1 · 先确认已在 ACE 申报进口商身份（entryDate ≥ 2027-01-05，CSMS #70738275）：本工具无法获知报关单是否已申报进口商是美国还是境外——2027-01-05 起未申报身份直接拒单，无宽限期！CTPAT 等资格验证未通过的，2027-05-05 23:59 前只警告、05-06 起拒单；境外进口商想在 2028-07-05 前继续自报或用任意持牌报关行，须在 2027-01-31 23:59 前提交 CTPAT 申请并取得认证（已申请未获认证的境外进口商须用 CTPAT-validated/certified 报关行；已申请未获认证的报关行不得代理无 certified/validated 资质的境外进口商；2028-07-06 起未 validated 须用 CTPAT-validated 报关行）。CBP 称临时最终规则最迟 01-05 发布，正式文本出来后以它为准。'
+                    : 'P1 · Confirm ACE IOR Status Declaration First (entryDate ≥ 2027-01-05, CSMS #70738275): This tool cannot verify whether US vs. Foreign IOR status is declared in ACE—entries missing it are rejected directly from 2027-01-05 with no phase-in! Failed CTPAT validations receive warnings through 2027-05-05 23:59 and are rejected from 05-06; to self-file or use any licensed broker through 2028-07-05, a foreign IOR must apply for CTPAT by 2027-01-31 23:59 and become certified (timely applicants not yet certified must use a CTPAT-validated/certified broker; uncertified applicant brokers cannot file for non-certified/validated foreign IORs; from 2028-07-06 non-validated foreign IORs must use a CTPAT-validated broker). CBP expects the TFR by 01-05; published text controls.')
+                : (isZh
+                    ? '2027-01-05 美线清关要求（91 FR 69977 + CSMS #70738275）：① 未在 ACE 申报进口商是美国还是境外的，2027-01-05 起直接拒单，无宽限期；② CTPAT 等资格验证未通过的，2027-05-05 23:59 前只警告、05-06 起拒单；③ 境外进口商想在 2028-07-05 前继续自报或用任意持牌报关行，须在 2027-01-31 23:59 前提交 CTPAT 申请并取得认证（已申请未获认证的境外进口商须用 CTPAT-validated/certified 报关行；已申请未获认证的报关行不得代理无 certified/validated 资质的境外进口商；2028-07-06 起未 validated 须用 CTPAT-validated 报关行）。CBP 称临时最终规则最迟 01-05 发布，正式文本出来后以它为准。'
+                    : '2027-01-05 US Requirement (91 FR 69977 + CSMS #70738275): (1) Entries missing US vs. Foreign IOR declaration in ACE are rejected from 2027-01-05 with no phase-in; (2) Failed CTPAT validations receive warnings through 2027-05-05 23:59 and are rejected from 05-06; (3) Foreign IORs seeking to self-file or use any licensed broker through 2028-07-05 must apply for CTPAT by 2027-01-31 23:59 and become certified (timely applicants not yet certified must use a CTPAT-validated/certified broker; uncertified applicant brokers cannot file for non-certified/validated foreign IORs; from 2028-07-06 non-validated foreign IORs must use a CTPAT-validated broker). CBP expects the TFR by 01-05; published text controls.')),
         ),
       ),
     )

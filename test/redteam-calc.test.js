@@ -438,7 +438,7 @@ test('RT-B6 完整 14 引擎规格注册表 ALL_CALC_SPECS / getAllCalcSpecs() �
     assert.ok(md.includes('2026-02-24'), `${name} 应标明 CBP 美东 2026-02-24 停收时点`)
     assert.ok(md.includes('无负担美国不动产'), `${name} 应精准限定 FIOR 替代资产为无负担美国不动产`)
     assert.ok(md.includes('申请获准'), `${name} 应标明 §111.29 延期须申请获准`)
-    assert.ok(md.includes('CSMS #70652318') && md.includes('CTPAT-validated'), `${name} 应标明 CSMS #70652318 过渡期与终态 CTPAT-validated`)
+    assert.ok(md.includes('CSMS #70738275') && !md.includes('70652318') && md.includes('CTPAT-validated'), `${name} 应标明 CSMS #70738275 分阶段规则与终态 CTPAT-validated`)
     assert.equal(md.includes('--profile default'), false, `${name} 不得含 --profile default`)
   }
 })

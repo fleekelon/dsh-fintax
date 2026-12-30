@@ -107,45 +107,65 @@ test('Wave2B | FBA 一分钱收益差额跨 FOB 不翻转推荐，平手保留 B
   }
 })
 
-test('Wave2B | US FIOR CSMS #70652318 过渡缓冲期（2027-01-05~05-05 warning_only vs 05-06 起硬阻断）与 Slip Op. 26-156', () => {
+test('Wave2B | US FIOR CSMS #70738275 分阶段执法（身份申报 01-05 起拒单 / ICP 05-05 23:59 前警告 / 01-31 23:59 申请至 2028-07-05 豁免）与 Slip Op. 26-156', () => {
   const base = { sellingPriceUsd: 39.99, purchaseCostUsd: 8, declaredValueUsd: 10, fiorCtpatCompliant: false }
 
   const pre = calc('us_t86_vs_9810_ddp', { ...base, entryDate: '2027-01-04' })
   assert.equal(pre.breakdown.fiorCtpatCompliance.fiorActiveOnEntry, false)
-  assert.equal(pre.breakdown.fiorCtpatCompliance.fiorGracePeriod, false)
+  assert.equal(pre.breakdown.fiorCtpatCompliance.iorDeclarationCheckRequired, false)
+  assert.equal(pre.breakdown.fiorCtpatCompliance.fiorInformedCompliancePeriod, false)
   assert.equal(pre.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'pre_effective')
   assert.equal(pre.breakdown.fiorCtpatCompliance.clearanceBlocked, false)
   assert.equal(pre.breakdown.fiorCtpatCompliance.fiorBlocked, false)
 
-  for (const d of ['2027-01-10', '2027-05-05']) {
-    const grace = calc('us_t86_vs_9810_ddp', { ...base, entryDate: d })
-    const fior = grace.breakdown.fiorCtpatCompliance
-    assert.equal(fior.csmsGraceRef, 'CSMS #70652318')
+  for (const d of ['2027-01-05', '2027-01-10', '2027-05-05']) {
+    const icp = calc('us_t86_vs_9810_ddp', { ...base, entryDate: d })
+    const fior = icp.breakdown.fiorCtpatCompliance
+    assert.equal(fior.csmsRef, 'CSMS #70738275')
+    assert.equal(fior.ctpatApplicationDeadline, '2027-01-31')
+    assert.equal(fior.vepEnd, '2028-07-05')
+    assert.equal(fior.fullValidatedEnforcementDate, '2028-07-06')
+    assert.equal(fior.tfrPublishDeadline, '2027-01-05')
     assert.equal(fior.fiorActiveOnEntry, true)
-    assert.equal(fior.fiorGracePeriod, true)
+    assert.equal(fior.iorDeclarationCheckRequired, true)
+    assert.equal(fior.fiorInformedCompliancePeriod, true)
+    assert.equal(fior.fiorValidationExemptionPeriod, true)
     assert.equal(fior.fiorAceEnforcement, 'warning_only')
     assert.equal(fior.clearanceBlocked, false)
     assert.equal(fior.fiorBlocked, false)
     assert.equal(fior.requiredBrokerStatus, 'CTPAT-validated')
-    assert.deepEqual(fior.gracePeriodBrokerStatus, ['CTPAT-certified', 'CTPAT-validated'])
-    assert.ok(grace.warnings.some((w) => w.includes('P1') && w.includes('CSMS #70652318') && w.includes('CTPAT-certified') && w.includes('2027-05-05')))
+    assert.deepEqual(fior.uncertifiedTimelyApplicantFiorBrokerStatus, ['CTPAT-certified', 'CTPAT-validated'])
+    const firstFiorIdx = icp.warnings.findIndex((w) => w.includes('CSMS #70738275'))
+    assert.ok(firstFiorIdx >= 0 && icp.warnings[firstFiorIdx].includes('先确认 ACE 进口商身份申报') && icp.warnings[firstFiorIdx].includes('直接拒单'))
+    assert.ok(icp.warnings.some((w) => w.includes('P1') && w.includes('2027-05-05 23:59') && w.includes('2027-01-31 23:59') && w.includes('2028-07-05') && w.includes('尚未拿到认证') && w.includes('临时最终规则')))
   }
 
-  for (const d of ['2027-05-06', '2027-05-10']) {
+  // entryDate >= 2027-01-05 时，即使未传 fiorCtpatCompliant 或传 true，也必须优先提醒确认是否已在 ACE 申报进口商身份
+  for (const flag of [undefined, true]) {
+    const checkOnly = calc('us_t86_vs_9810_ddp', { sellingPriceUsd: 39.99, purchaseCostUsd: 8, declaredValueUsd: 10, entryDate: '2027-02-01', ...(flag === undefined ? {} : { fiorCtpatCompliant: flag }) })
+    assert.equal(checkOnly.breakdown.fiorCtpatCompliance.iorDeclarationCheckRequired, true)
+    assert.ok(checkOnly.warnings.some((w) => w.includes('先确认 ACE 进口商身份申报') && w.includes('2027-01-05 起未申报进口商身份的直接拒单')))
+  }
+
+  for (const d of ['2027-05-06', '2027-05-10', '2028-07-06']) {
     const hard = calc('us_t86_vs_9810_ddp', { ...base, entryDate: d })
     const fior = hard.breakdown.fiorCtpatCompliance
     assert.equal(fior.fiorActiveOnEntry, true)
-    assert.equal(fior.fiorGracePeriod, false)
+    assert.equal(fior.iorDeclarationCheckRequired, true)
+    assert.equal(fior.fiorInformedCompliancePeriod, false)
+    assert.equal(fior.fiorValidationExemptionPeriod, d <= '2028-07-05')
     assert.equal(fior.fiorAceEnforcement, 'reject')
     assert.equal(fior.clearanceBlocked, true)
     assert.equal(fior.fiorBlocked, true)
+    assert.ok(hard.warnings.some((w) => w.includes('先确认 ACE 进口商身份申报')))
     assert.ok(hard.warnings.some((w) => w.includes('P0') && w.includes('2027-05-06') && w.includes('clearanceBlocked=true')))
   }
 
   const compliantPost = calc('us_t86_vs_9810_ddp', { ...base, entryDate: '2027-05-10', fiorCtpatCompliant: true })
-  assert.equal(compliantPost.breakdown.fiorCtpatCompliance.fiorGracePeriod, false)
+  assert.equal(compliantPost.breakdown.fiorCtpatCompliance.fiorInformedCompliancePeriod, false)
   assert.equal(compliantPost.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'reject')
   assert.equal(compliantPost.breakdown.fiorCtpatCompliance.clearanceBlocked, false)
+  assert.ok(compliantPost.warnings.some((w) => w.includes('先确认 ACE 进口商身份申报')))
 
   // CIT 26-01088 Freestyle World Slip Op. 26-156 (2026-12-18) 取代 Doc. 74
   const citRef = pre.policyRefs.find((r) => r.ref.includes('26-01088'))
@@ -155,7 +175,7 @@ test('Wave2B | US FIOR CSMS #70652318 过渡缓冲期（2027-01-05~05-05 warning
   assert.equal(/Doc\.\s*74/.test(src), false)
 })
 
-test('Wave2B | 国内新公告衔接：税总2026年第24号新版增值税表与2026年第31号/第25号消费税', () => {
+test('Wave2B | 国内新公告衔接：税总2026年第24号出口征税用途确认、2027税则新税号待核提示与2026年第31号/第25号消费税', () => {
   const deemed = exportRebateCancelImpact({
     purchaseGrossCny: 113000,
     exportFobCny: 135600,
@@ -165,16 +185,26 @@ test('Wave2B | 国内新公告衔接：税总2026年第24号新版增值税表�
     productCategory: 'bamboo_ecig_24',
     exportDate: '2027-04-05',
   })
-  assert.ok(deemed.warnings.some((w) => w.includes('2026年第24号') && w.includes('新版《增值税及附加税费申报表》')))
+  assert.ok(deemed.warnings.some((w) => w.includes('2026年第24号') && w.includes('新版《增值税及附加税费申报表》') && w.includes('仅针对出口适用征税政策的货物') && w.includes('1 月申报 2026 年的税不适用')))
   assert.ok(deemed.warnings.some((w) => w.includes('2026年第31号') && w.includes('木制一次性筷子') && w.includes('2026 年第 29 号')))
-  assert.ok(deemed.policyRefs.some((p) => p.ref.includes('2026年第24号')))
+  assert.ok(deemed.policyRefs.some((p) => p.ref.includes('2026年第24号') && p.note.includes('用途确认')))
   assert.ok(deemed.policyRefs.some((p) => p.ref.includes('2026年第31号')))
+
+  const customCode = exportRebateCancelImpact({
+    purchaseGrossCny: 113000,
+    exportFobCny: 135600,
+    oldRebateRate: 0.09,
+    newRebateRate: 0.09,
+    exportDate: '2027-01-10',
+  })
+  assert.equal(customCode.newRebateRate, 0.09)
+  assert.ok(customCode.warnings.some((w) => w.includes('8507.8010') && w.includes('6910.1011') && w.includes('不直接写死 0')))
 
   const thr = vatTaxpayerThreshold({ rolling12mTaxableSales: 4_200_000 })
   assert.ok(thr.policyRefs.some((p) => p.ref.includes('2026年第24号')))
 })
 
-test('Wave2B | IMA 新增 Dec20 短词检索锚点（70652318 / 26-156 / 2026年第24号 / 2026年第31号 / 汇发〔2026〕53号 / 1210退货）', async (t) => {
+test('Wave2B | IMA 新增短词检索锚点（70738275 / 26-156 / 2026年第24号 / 2026年第31号 / 汇发〔2026〕53号 / 1210退货）', async (t) => {
   const saved = [process.env.IMA_CLIENT_ID, process.env.IMA_API_KEY]
   process.env.IMA_CLIENT_ID = 'fake-client-wave2b'
   process.env.IMA_API_KEY = 'fake-key-wave2b'
@@ -194,9 +224,9 @@ test('Wave2B | IMA 新增 Dec20 短词检索锚点（70652318 / 26-156 / 2026年
   })
 
   const cases = [
-    ['CSMS 70652318 FIOR 过渡缓冲期到什么时候？', '70652318'],
+    ['CSMS 70738275 FIOR 知情合规期与验证豁免期怎么规定？', '70738275'],
     ['Slip Op. 26-156 Freestyle 集体退税裁定怎么落地？', '26-156'],
-    ['国家税务总局公告2026年第24号新版增值税申报表怎么填报？', '2026年第24号'],
+    ['国家税务总局公告2026年第24号新版增值税申报表与出口用途确认怎么填报？', '2026年第24号'],
     ['2026年第31号消费税后移与取消木制一次性筷子消费税怎么区分？', '2026年第31号'],
     ['汇发〔2026〕53号文对ODI便利化与支付命令函怎么规定？', '汇发〔2026〕53号'],
     ['海关总署公告2026年第164号1210跨关区退货全国推广怎么操作？', '1210退货'],

@@ -442,7 +442,7 @@ test('v0.9 严格参数校验：拒绝负数、超大数、NaN、Infinity、布�
 test('v0.9 护城河与零外部依赖门禁：lib/calc_crossborder.js 严守红线', () => {
   const src = readFileSync(new URL('../lib/calc_crossborder.js', import.meta.url), 'utf8')
   assert.equal(src.includes('--profile default'), false, '不得含 --profile default')
-  assert.ok(src.includes('CSMS #70652318') && src.includes("requiredBrokerStatus: 'CTPAT-validated'"), '终态必须保持 CTPAT-validated，仅 CSMS #70652318 缓冲期临时兼容 CTPAT-certified')
+  assert.ok(src.includes('CSMS #70738275') && !src.includes('70652318') && src.includes("requiredBrokerStatus: 'CTPAT-validated'"), '终态必须保持 CTPAT-validated，按 CSMS #70738275 分阶段规范 CTPAT-certified 豁免边界')
   assert.equal(/充电宝[^。\n]{0,12}恢复征收|对成品充电宝征收消费税/.test(src), false, '不得含错误充电宝口径')
   assert.equal(/借方科目|贷方科目|借：应收账款|VLOOKUP\(|SUMIFS\(|18A!/.test(src), false, '不得含私域护城河敏感内容')
 

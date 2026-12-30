@@ -34,29 +34,33 @@ test('Wave2A-1: us_t86_vs_9810_ddp FIOR 零 $20M、19 CFR §110.2(b) 原文、en
   assert.equal(defRes.breakdown.fiorCtpatCompliance.fiorActiveOnEntry, null)
   assert.ok(defRes.policyRefs.some((p) => p.ref.includes('301') && p.note.includes('2027-01-09')))
 
-  // entryDate 在 2027-01-05~05-05 (CSMS #70652318 过渡缓冲期) 且 fiorCtpatCompliant=false -> warning_only + clearanceBlocked=false + P1 警告
-  const grace = usT86Vs9810Ddp({
+  // entryDate 在 2027-01-05~05-05 (CSMS #70738275 知情合规期 ICP) 且 fiorCtpatCompliant=false -> 先提醒确认身份申报 + warning_only + clearanceBlocked=false
+  const icp = usT86Vs9810Ddp({
     sellingPriceUsd: 39.99, purchaseCostUsd: 8, declaredValueUsd: 10,
     entryDate: '2027-01-06', fiorCtpatCompliant: false,
   })
-  assert.equal(grace.breakdown.fiorCtpatCompliance.fiorActiveOnEntry, true)
-  assert.equal(grace.breakdown.fiorCtpatCompliance.fiorGracePeriod, true)
-  assert.equal(grace.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'warning_only')
-  assert.equal(grace.breakdown.fiorCtpatCompliance.fiorCtpatCompliant, false)
-  assert.equal(grace.breakdown.fiorCtpatCompliance.clearanceBlocked, false)
-  assert.ok(grace.warnings.some((w) => w.includes('P1') && w.includes('CSMS #70652318') && w.includes('clearanceBlocked=false')))
+  assert.equal(icp.breakdown.fiorCtpatCompliance.fiorActiveOnEntry, true)
+  assert.equal(icp.breakdown.fiorCtpatCompliance.iorDeclarationCheckRequired, true)
+  assert.equal(icp.breakdown.fiorCtpatCompliance.fiorInformedCompliancePeriod, true)
+  assert.equal(icp.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'warning_only')
+  assert.equal(icp.breakdown.fiorCtpatCompliance.fiorCtpatCompliant, false)
+  assert.equal(icp.breakdown.fiorCtpatCompliance.clearanceBlocked, false)
+  assert.ok(icp.warnings.some((w) => w.includes('先确认 ACE 进口商身份申报') && w.includes('2027-01-05 起未申报进口商身份的直接拒单')))
+  assert.ok(icp.warnings.some((w) => w.includes('P1') && w.includes('CSMS #70738275') && w.includes('clearanceBlocked=false')))
   // 2027-01-06 早于 2027-01-15，不自动开启 FBA 涨价
-  assert.equal(grace.breakdown.warehouse9810Ddp.fba2027HikeAppliedUsd, 0)
+  assert.equal(icp.breakdown.warehouse9810Ddp.fba2027HikeAppliedUsd, 0)
 
-  // entryDate >= 2027-05-06 且 fiorCtpatCompliant=false -> clearanceBlocked=true + P0 告警
+  // entryDate >= 2027-05-06 且 fiorCtpatCompliant=false -> 先提醒确认身份申报 + clearanceBlocked=true + P0 告警
   const blocked = usT86Vs9810Ddp({
     sellingPriceUsd: 39.99, purchaseCostUsd: 8, declaredValueUsd: 10,
     entryDate: '2027-05-06', fiorCtpatCompliant: false,
   })
   assert.equal(blocked.breakdown.fiorCtpatCompliance.fiorActiveOnEntry, true)
-  assert.equal(blocked.breakdown.fiorCtpatCompliance.fiorGracePeriod, false)
+  assert.equal(blocked.breakdown.fiorCtpatCompliance.iorDeclarationCheckRequired, true)
+  assert.equal(blocked.breakdown.fiorCtpatCompliance.fiorInformedCompliancePeriod, false)
   assert.equal(blocked.breakdown.fiorCtpatCompliance.fiorAceEnforcement, 'reject')
   assert.equal(blocked.breakdown.fiorCtpatCompliance.clearanceBlocked, true)
+  assert.ok(blocked.warnings.some((w) => w.includes('先确认 ACE 进口商身份申报')))
   assert.ok(blocked.warnings.some((w) => w.includes('P0') && w.includes('clearanceBlocked=true')))
 
   // entryDate >= 2027-01-15 且未显式传 apply2027FbaHike -> 自动开启 +$0.19 并在 assumptions 说明

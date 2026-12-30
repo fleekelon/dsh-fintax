@@ -519,7 +519,8 @@ test('build-client.mjs --check passes deterministically and bundle preserves dar
   assert.match(source, /@container ftx/)
   assert.doesNotMatch(source, /--profile default/)
   if (source.includes('CTPAT-certified')) {
-    assert.match(source, /CSMS #70652318[\s\S]*CTPAT-validated/)
+    assert.match(source, /CSMS #70738275[\s\S]*CTPAT-validated/)
+    assert.doesNotMatch(source, /70652318/)
   }
   assert.doesNotMatch(source, /--ftx-mono|--ftx-disp|\.ftx-screw|DialGauge|STANDBY/)
 })
@@ -671,6 +672,8 @@ test('calculator registers all 14 engines and aligns 1:1 with real lib/calc_cros
   assert.match(usRendered, /单件关税 \$\d/)
   assert.match(usRendered, /单件利差 \$/)
   assert.match(usRendered, /2027-01-05.*CTPAT-validated/)
+  assert.match(usRendered, /CSMS #70738275/)
+  assert.match(usRendered, /2027-01-31 23:59/)
   assert.match(usRendered, /P0：ACE ACH Hold/)
   assert.match(usRendered, /查出处/)
 })
