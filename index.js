@@ -123,6 +123,16 @@ function evaluateAdmission(req, connection) {
   }
 }
 
+/**
+ * DSH 0.2.2-rc.2 起，宿主先完成来源与登录校验，再以 handler(req, res, peer) 传入身份，路由不应二次准入。
+ * 与宿主自身接口一致只认本人（owner），共享协作访客等一律 403；不是宿主 Peer 时返回 null，按旧版宿主处理。
+ */
+function admitHostPeer(peer) {
+  if (typeof peer?.principal?.kind !== 'string' || typeof peer.signal?.aborted !== 'boolean') return null
+  if (peer.signal.aborted) return { rejection: 401, peer: null }
+  return peer.principal.kind === 'owner' ? { rejection: undefined, peer } : { rejection: 403, peer: null }
+}
+
 export function admitRequest(req, connection) {
   return evaluateAdmission(req, connection).rejection
 }
@@ -147,6 +157,8 @@ function safeScopeEqual(a, b) {
 const TRANSIENT_OR_SHARED_PEER_KEYS = new Set([
   'connectionId', 'requestId', 'reqId', 'traceId', 'socketId', 'streamId',
   'remoteAddress', 'remotePort', 'localAddress', 'localPort', 'ip', 'port',
+  // 新版宿主 Peer：浏览器方式每次请求都换新 id，interactions 只是能力开关，都不能当作会话身份
+  'id', 'interactions',
 ])
 const AUTH_COOKIE_NAME_RE = /^(?:__Host-|__Secure-)?(?:dsh[_-]?(?:session|token|sid|auth)|session(?:[_-]?id|[_-]?token)?|sid|connect\.sid|auth[_-]?(?:token|session)|access[_-]?token|jwt)$/i
 const CLIENT_SESSION_RE = /^[0-9a-f]{32,64}$/i
@@ -533,7 +545,7 @@ export function createFintaxApiHandler({ getConnection, parseCacheOptions } = {}
   const peerWeakIds = new WeakMap()
   const handlerSecret = randomBytes(32)
   const parseCache = createParseCache(parseCacheOptions)
-  return async function handleFintaxApi(req, res) {
+  return async function handleFintaxApi(req, res, hostPeer) {
     let sessionCtx = null
     const send = (status, payload) => {
       if (res.destroyed || res.writableEnded) return
@@ -549,7 +561,8 @@ export function createFintaxApiHandler({ getConnection, parseCacheOptions } = {}
 
     let admission = { rejection: 503, peer: null }
     try {
-      admission = evaluateAdmission(req, typeof getConnection === 'function' ? getConnection() : undefined)
+      admission = admitHostPeer(hostPeer)
+        ?? evaluateAdmission(req, typeof getConnection === 'function' ? getConnection() : undefined)
     } catch { /* Host services can be unavailable during initialization. */ }
     if (admission.rejection !== undefined) {
       return send(admission.rejection, {

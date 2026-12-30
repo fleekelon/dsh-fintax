@@ -2,7 +2,7 @@
 
 All notable changes to `dsh-fintax` will be documented in this file.
 
-## [Unreleased]
+## [0.9.5] - 2026-12-30
 
 ### Changed (Year-End Policy Sync, 2026-12-30)
 - **US Importer-of-Record Rule (`us_t86_vs_9810_ddp`, `src/client/*`, `skills/*`, `lib/ima.js`)**: follows CBP CSMS #70738275 (2026-12-22). Entries without a US/foreign importer declaration are rejected from 2027-01-05, failed CTPAT validations are warned through 2027-05-05 and rejected from 2027-05-06, and the exemption through 2028-07-05 requires a CTPAT application by 2027-01-31 plus certification. Any `entryDate` on or after 2027-01-05 now asks the user to confirm the declaration first. CBP has said a Temporary Final Rule will follow; its published text controls.
@@ -10,6 +10,10 @@ All notable changes to `dsh-fintax` will be documented in this file.
 
 ### Added
 - **US 12.5% Section 301 Forced-Labor Duty (`lib/calc_crossborder.js`, `src/client/calc_specs.js`, `src/client/tab_calc.js`, `index.js`, `skills/*`)**: China (HTSUS 9903.05.31) and Hong Kong (9903.05.43) origin goods pay an extra 12.5% from 2026-07-24 (91 FR 47318, CSMS #69326983), which `us_t86_vs_9810_ddp` never mentioned. The new `forcedLabor301` input states whether the entered total rate already includes it (`included`), should have it added (`add`) or is exempt (`exempt`). When it is not stated, the entered rate is left unchanged and the result shows how much duty and profit would change. Entry dates before 2026-07-24 are never charged.
+
+### Fixed (DSH 0.4.0 Compatibility)
+- **Workbench Returned 503 on Every Request (`index.js`)**: newer DSH hosts authenticate the request first and pass the caller to the route, while the plugin still called `connection.admit()` itself, which now throws. The route uses the caller supplied by the host and falls back to the old check on older hosts. Only the owner is accepted; live-share guests get 403.
+- **Archiving Rejected in Browser Mode (`index.js`)**: `dsh web` issues a new caller ID per request, which was mistaken for a different session.
 
 ### Fixed (Statement Check-Off, Rebate & Report Defects)
 - **Month-End Checkmarks Leaking Across Clients (`src/client/tab_audit.js`, `src/client/audit_tables.js`, `src/client/api.js`)**: "Mark as handled" state was keyed by platform, month and row count only, so a second client with the same shape could open straight on the "all done" screen. The key now includes a content fingerprint of the imported files, and two same-platform files in one batch no longer share checkmarks. Checkmarks saved by earlier versions cannot be attributed to a client and are not reused.
